@@ -1,0 +1,4 @@
+*
+!Dockerfile
+!native-adapter.patch
+!rank-watch.patch

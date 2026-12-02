@@ -1,0 +1,15 @@
+This recipe uses the Apache License, Version 2.0.
+
+TensorFold
+Copyright 2026 TensorFold contributors
+https://github.com/ashhart/TensorFold
+
+The Inkling Small adapter derives from the kortexa-ai/TensorFold Small
+prototype at ed7f5a75d58910d648acc944a1d96eba026eff88. The saved-state
+implementation adapts ajensenwaud/TensorFold pull request 4841 at
+f3a76198303e2d0f515d45cfc136f45b442c034e. The image includes TensorFold's
+LICENSE, NOTICE, LICENSES, THIRD_PARTY_NOTICES.md and adapter attribution
+under /usr/share/doc/tensorfold.
+
+The recipe uses NVIDIA NCCL 2.30.7 as distributed in the NVIDIA CUDA
+13.3.1 runtime image.
