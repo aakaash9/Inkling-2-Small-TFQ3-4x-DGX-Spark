@@ -1,8 +1,8 @@
 # Inkling 2 Small TFQ3 on four DGX Sparks
 
-Serve [Inkling-2-Small-TFQ3-4bit](https://huggingface.co/aakaashj/Inkling-2-Small-TFQ3-4bit) with TensorFold on four 128 GB DGX Sparks connected as a switchless ring. The head serves an OpenAI-compatible API on port **8888**. The recipe uses four ranks, one greedy text session, thinking, the bundled DSpark MTP drafter with up to seven proposals, BF16 KV and a 1,048,576-token window shared by prompt and response. Each container has a 112 GiB memory limit with swap disabled.
+Serve Inkling-2-Small-TFQ3-4bit (the default) or Inkling-2-Small-Derisked-TFQ-Balanced with TensorFold on four 128 GB DGX Sparks connected as a switchless ring. Both use the same image and serve one model at a time on port **8888**. The recipe uses four ranks, one greedy text session, thinking, the bundled DSpark MTP drafter with up to seven proposals, BF16 KV and a 1,048,576-token window shared by prompt and response. Each container has a 112 GiB memory limit with swap disabled.
 
-TensorFold 1.3.8 was tested on four 128 GB DGX Sparks using the official ring at MTU 1500. An offline start and a full stop and restart both reproduced all 633 reference tokens from 1.3.7 and accepted 350 of 477 MTP proposals. Generation reached 24.86 and 24.90 tokens/s. A cold 8,008-token prompt took 8.34 seconds on each start, compared with 8.58 and 8.35 seconds on 1.3.7. The configured context was 1,048,576 tokens. The longest prompt in this release check was 8,008 tokens.
+The default model was tested on TensorFold 1.3.8 using the official ring at MTU 1500. An offline start and a full stop and restart both reproduced all 633 reference tokens from 1.3.7 and accepted 350 of 477 MTP proposals. Generation reached 24.86 and 24.90 tokens/s. A cold 8,008-token prompt took 8.34 seconds on each start, compared with 8.58 and 8.35 seconds on 1.3.7. The configured context was 1,048,576 tokens. The longest prompt in this release check was 8,008 tokens.
 
 ## Requirements
 
@@ -34,9 +34,25 @@ curl -fsS http://127.0.0.1:8888/v1/chat/completions \
 
 Clients elsewhere on the management network can use the head's address in place of `127.0.0.1`. To prepare weights in advance, run `./start.sh --prepare-only`. Use `./start.sh --distribute-image` to copy only the image. Add `--offline` to require existing cached weights. Set `INKLING_REMOTE_DIR` if workers need another checkout path, or `INKLING_SSH_USER` and `INKLING_SSH_KEY` if the head needs explicit SSH credentials.
 
+## Switching models
+
+From this recipe directory on the head, stop the active model and start the one you want. These examples use weights already cached on the cluster.
+
+```sh
+# Switch to Derisked
+./stop.sh && ./start.sh --model derisked --offline
+
+# Switch back to the default model
+./stop.sh && ./start.sh --offline
+```
+
+`./status.sh` reports the active model. Use the ID returned by `/v1/models` in chat requests. For Derisked this is `Inkling-2-Small-Derisked-TFQ-Balanced`. You can inspect either launch with `--plan`.
+
 ## Model storage
 
-The recipe pins [Hub revision 3b962683](https://huggingface.co/aakaashj/Inkling-2-Small-TFQ3-4bit/tree/3b962683178e8b6dddcf8fb9f6876c4544c27550). All inputs, including the four dense shards, tokenizer, expert layers and both drafter files, come from that published quant. It uses the standard Hugging Face cache and honors `HF_HUB_CACHE` and `HF_HOME` in the environment on each node.
+The default model pins [Hub revision 3b962683](https://huggingface.co/aakaashj/Inkling-2-Small-TFQ3-4bit/tree/3b962683178e8b6dddcf8fb9f6876c4544c27550). Both variants use the standard Hugging Face cache and honor `HF_HUB_CACHE` and `HF_HOME` on each node.
+
+Derisked shares the default model’s expert layers, tokenizer and MTP files. It has one distinct 4.27 GB dense shard. Setup reuses that shard if cached and verifies its SHA-256. Online setup looks for it in `aakaashj/Inkling-2-Small-Derisked-TFQ-Balanced`. Until the Derisked quant is published, selecting it requires a cached copy of that shard. A fresh Derisked installation needs only the selected version of the shard. Keeping both variants adds 4.27 GB of weights per Spark.
 
 | Node | Disk space for weights on a fresh installation (decimal GB) |
 |---|---:|

@@ -20,6 +20,10 @@ from pathlib import Path
 REPO = "aakaashj/Inkling-2-Small-TFQ3-4bit"
 REVISION = "3b962683178e8b6dddcf8fb9f6876c4544c27550"
 VIEW = Path(__file__).resolve().parent / "view"
+DENSE_SHARD = "dense-source/model-00002-of-00004.safetensors"
+DERISKED_REPO = "aakaashj/Inkling-2-Small-Derisked-TFQ-Balanced"
+DERISKED_SHA = "eb56a011c4e2ab425db9f691dccd376e9a1fe7cc73c32b07a10967c6e46d47f1"
+MODEL = "normal"
 WORLD, EXPERTS, HIDDEN, INTER = 4, 384, 4608, 2304
 COUNT = EXPERTS // WORLD
 WORDS, SCALES = HIDDEN * INTER // 8, HIDDEN * INTER // 16384
@@ -97,6 +101,26 @@ LAYER_HASHES = (
     "3f981d9e9343d3c4f0f67392d44f239520c6fa75c8c886b4c81c39aa3767b49b",
 )
 LAYERS = {f"layer_{i:02d}.tffpw": (6116835328, digest) for i, digest in enumerate(LAYER_HASHES)}
+NORMAL_COMMON = COMMON
+
+
+def dense_sha256(model):
+    return {"normal": NORMAL_COMMON[DENSE_SHARD][1], "derisked": DERISKED_SHA}[model]
+
+
+def select_model(model):
+    global MODEL, COMMON
+    MODEL = model
+    COMMON = dict(NORMAL_COMMON)
+    COMMON[DENSE_SHARD] = (NORMAL_COMMON[DENSE_SHARD][0], dense_sha256(model))
+
+
+def is_derisked_shard(name):
+    return MODEL == "derisked" and name == DENSE_SHARD
+
+
+def model_view():
+    return VIEW if MODEL == "normal" else VIEW.with_name("view-derisked")
 
 
 def hub_cache():
@@ -109,16 +133,21 @@ def snapshot():
     return hub_cache() / ("models--" + REPO.replace("/", "--")) / "snapshots" / REVISION
 
 
+def blob_directory(name):
+    repo = DERISKED_REPO if is_derisked_shard(name) else REPO
+    return hub_cache() / ("models--" + repo.replace("/", "--")) / "blobs"
+
+
 def cached_object(name, expected):
     base = hub_cache()
     size, digest = expected
-    view_path = VIEW / name
+    view_path = model_view() / name
     if view_path.is_symlink():
         current = view_path.resolve()
         if current.is_relative_to(base) and current.name == digest and current.is_file():
             return current
     pinned = snapshot() / name
-    if pinned.is_file():
+    if not is_derisked_shard(name) and pinned.is_file():
         return pinned
     # Two published config paths may refer to the same Git blob even in a
     # snapshot populated without the Hub's usual symlinks.
@@ -134,12 +163,23 @@ def cached_object(name, expected):
     return None
 
 
-def fetch_missing(files, offline):
+def fetch_missing(files, offline, state):
     missing = [name for name, expected in files.items() if cached_object(name, expected) is None]
     if not missing:
         return
     if offline or os.getenv("HF_HUB_OFFLINE", "").upper() in {"1", "YES", "TRUE", "ON"}:
         raise ValueError(f"{len(missing)} required objects absent from the pinned offline cache; first: {missing[0]}")
+    if MODEL == "derisked" and DENSE_SHARD in missing:
+        # The derivative's complete content is pinned independently of the Hub
+        # branch name. Refuse any other object before preparing the parent assets.
+        download(DERISKED_REPO, "main", [DENSE_SHARD])
+        verify_cache(DENSE_SHARD, COMMON[DENSE_SHARD], state)
+        missing.remove(DENSE_SHARD)
+    if missing:
+        download(REPO, REVISION, missing)
+
+
+def download(repo, revision, files):
     executable = shutil.which("hf")
     if not executable:
         # Noninteractive SSH commonly omits the official user's CLI installation from PATH.
@@ -147,14 +187,14 @@ def fetch_missing(files, offline):
         if user_cli.is_file() and os.access(user_cli, os.X_OK):
             executable = str(user_cli)
     if executable:
-        subprocess.run([executable, "download", REPO, *missing, "--revision", REVISION,
+        subprocess.run([executable, "download", repo, *files, "--revision", revision,
                         "--cache-dir", str(hub_cache())], check=True)
     else:
         try:
             from huggingface_hub import snapshot_download
         except ImportError:
             raise ValueError("Install the Hugging Face hf CLI or huggingface_hub to download missing assets.") from None
-        snapshot_download(REPO, revision=REVISION, cache_dir=str(hub_cache()), allow_patterns=missing)
+        snapshot_download(repo, revision=revision, cache_dir=str(hub_cache()), allow_patterns=files)
 
 
 def file_identity(st):
@@ -183,13 +223,14 @@ def verify_object(path, name, expected, state):
     fingerprint = stamp(path)
     if fingerprint[2] != size:
         raise ValueError(f"Unexpected published file length: {path}")
-    if state["cache"].get(name) != fingerprint:
+    key = digest if is_derisked_shard(name) else name
+    if state["cache"].get(key) != fingerprint:
         if size >= 1 << 30:
             print(f"Verifying published {name} ({size / 1e9:.2f} GB)", file=sys.stderr, flush=True)
         h = object_digest(size, digest)
         if file_digest(path, h) != digest or stamp(path) != fingerprint:
             raise ValueError(f"Published file checksum mismatch or file changed during validation: {path}")
-        state["cache"][name] = fingerprint
+        state["cache"][key] = fingerprint
     return path
 
 
@@ -203,8 +244,8 @@ def missing_common():
     for name, expected in COMMON.items():
         unique.setdefault(expected, name)
     missing = []
-    blobs = snapshot().parents[1] / "blobs"
     for expected, name in unique.items():
+        blobs = blob_directory(name)
         existing = cached_object(name, expected)
         slot = blobs / (".inkling-" + expected[1] + ".partial")
         if existing is not None and os.path.lexists(slot):
@@ -276,6 +317,10 @@ def finish_common_links(name, existing, blob):
     expected = COMMON[name]
     if existing is not None and not existing.samefile(blob):
         verify_object(blob, name, expected, {"cache": {}})
+    if is_derisked_shard(name):
+        # A peer supplies the pinned blob. Only the Hub client knows the
+        # public commit for its snapshot. Never write it into the parent revision.
+        return
     for alias, other in COMMON.items():
         if other != expected:
             continue
@@ -292,7 +337,7 @@ def finish_common_links(name, existing, blob):
 
 def receive_common(name, stream):
     size, digest = COMMON[name]
-    blobs = snapshot().parents[1] / "blobs"
+    blobs = blob_directory(name)
     blob = blobs / digest
     slot = blobs / (".inkling-" + digest + ".partial")
     with locked_blobs(blobs) as directory:
@@ -506,8 +551,11 @@ def replace_with_reference(path, src):
         tmp.unlink(missing_ok=True)
 
 
-def reference(name, src, create):
-    path = VIEW / name
+def reference(name, src, create, view=None):
+    view = VIEW if view is None else view
+    path = view / name
+    if not path.parent.resolve().is_relative_to(view):
+        raise ValueError(f"Rank view directory resolves elsewhere: {path.parent}")
     if create:
         path.parent.mkdir(parents=True, exist_ok=True)
         if not os.path.lexists(path):
@@ -520,11 +568,26 @@ def reference(name, src, create):
 
 
 def common_files(state, create):
+    view = model_view()
+    if create:
+        view.mkdir(exist_ok=True)
+    if view.is_symlink() or not view.is_dir():
+        raise ValueError(f"Expected a rank-local model directory: {view}")
     for name, expected in COMMON.items():
-        reference(name, verify_cache(name, expected, state), create)
-    index = json.loads((VIEW / "dense-source/model.safetensors.index.json").read_text())["weight_map"]
+        reference(name, verify_cache(name, expected, state), create, view)
+    index = json.loads((view / "dense-source/model.safetensors.index.json").read_text())["weight_map"]
     if set(index.values()) != {Path(n).name for n in COMMON if n.startswith("dense-source/") and n.endswith(".safetensors")}:
         raise ValueError("Dense index points outside the four published weight shards")
+    if view != VIEW:
+        # Experts and the rank descriptor live in exactly one place. A fresh
+        # worker receives its slices after init, so links may initially dangle.
+        for name in (*LAYERS, "rank.json"):
+            path = view / name
+            target = VIEW / name
+            if create and not os.path.lexists(path):
+                path.symlink_to(target)
+            if not path.is_symlink() or path.readlink() != target:
+                raise ValueError(f"Unexpected shared rank reference: {path}")
 
 
 def missing_layers(rank, state):
@@ -616,6 +679,7 @@ def adopt(rank, layer, src, expected, state):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", choices=("normal", "derisked"), default="normal")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("cache-path", help="print the absolute Hub directory to mount inside Docker")
     sub.add_parser("cached-layers", help="count full published layers available locally by file size")
@@ -634,6 +698,7 @@ def main():
             p.add_argument("file", type=Path)
             p.add_argument("sha256", help="expected slice-id computed on the verified source")
     args = parser.parse_args()
+    select_model(args.model)
     if args.action == "cache-path":
         print(hub_cache())
         return
@@ -674,7 +739,7 @@ def main():
         rank_info = {"rank": args.rank, "world": WORLD}
         if args.action == "init":
             xxh64()
-            fetch_missing({**COMMON, **LAYERS} if args.source else COMMON, args.offline)
+            fetch_missing({**COMMON, **LAYERS} if args.source else COMMON, args.offline, state)
             common_files(state, True)
             if not rank_path.exists():
                 write_json(rank_path, rank_info)

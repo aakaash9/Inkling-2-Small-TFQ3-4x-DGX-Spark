@@ -1,4 +1,5 @@
 /view/
+/view-derisked/
 /runtime-cache/
 /.inkling-*
 /.cluster.lock

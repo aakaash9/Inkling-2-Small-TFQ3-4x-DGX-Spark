@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve the published Inkling quant on an existing four-Spark official ring."""
+"""Serve an Inkling quant on an existing four-Spark official ring."""
 import argparse
 import concurrent.futures
 import fcntl
@@ -17,9 +17,10 @@ import urllib.request
 import uuid
 from functools import lru_cache
 from pathlib import Path
+from prepare import dense_sha256
 
 ROOT = Path(__file__).resolve().parent
-MODEL = "Inkling-2-Small-TFQ3-4bit"
+MODELS = {"normal": "Inkling-2-Small-TFQ3-4bit", "derisked": "Inkling-2-Small-Derisked-TFQ-Balanced"}
 IMAGE = "inkling-small-tfq3:1.3.8-stock-ring"
 BASE_REV = "fb00ac31e4823c7370006a51f60b2727c997a205"
 PATCH_SHA = "79a295db21e43c01727c35d0f2a52812778a6a8482c9cc5246d19dddf0958b59"
@@ -123,10 +124,12 @@ def image_labels_match(labels):
     return all((labels or {}).get(k)==v for k,v in expected.items())
 
 
-def docker_args(rank, ring, root, hub, image, secret):
-    view = str(Path(root)/"view")
+def docker_args(rank, ring, root, hub, image, secret, model):
+    base_view = str(Path(root)/"view")
+    view = base_view if model == "normal" else str(Path(root)/"view-derisked")
     args = ["docker","create","--name",name(rank),"--label",f"{OWNER}={RECIPE}",
             "--label",f"{OWNER}.root={root}","--label",f"{OWNER}.rank={rank}",
+            "--label",f"{OWNER}.model={MODELS[model]}","--label",f"{OWNER}.dense-sha256={dense_sha256(model)}",
             "--gpus","all","--network","host","--workdir",root,"--shm-size","32g",
             "--memory","112g","--memory-swap","112g","--ulimit","memlock=-1",
             "--ulimit","stack=67108864","--device","/dev/infiniband","--cap-add","IPC_LOCK",
@@ -135,10 +138,12 @@ def docker_args(rank, ring, root, hub, image, secret):
             "--mount",f"type=bind,src={secret},dst={SECRET_MOUNT},readonly",
             "--mount",f"type=bind,src={root}/runtime-cache,dst=/root/.cache",
             "--entrypoint","/opt/inkling/tensorfold"]
+    if model == "derisked":
+        args.extend(["--mount",f"type=bind,src={base_view},dst={base_view},readonly"])
     for key,value in environment(ring).items():
         args.extend(["-e",f"{key}={value}"])
     return args+[image,"serve",view,"--backend","cuda","--device","0","--host","0.0.0.0",
-                 "--port",str(PORT),"--name",MODEL,"--context",str(CONTEXT),"--parallel","1",
+                 "--port",str(PORT),"--name",MODELS[model],"--context",str(CONTEXT),"--parallel","1",
                  "--tp","4","--rank",str(rank),"--master",ring.nodes[0],"--master-port",str(MASTER),
                  "--temperature","0","--thinking"]
 
@@ -256,8 +261,9 @@ finally:os.close(fd)
 
 
 class Cluster:
-    def __init__(self, ring, source, offline):
+    def __init__(self, ring, source, offline, model="normal"):
         self.ring,self.source,self.offline=ring,source,offline
+        self.model=model
         require(source is None or source in RANKS, "Source rank must be between 0 and 3")
         default = "~/" + str(ROOT.relative_to(Path.home())) if ROOT.is_relative_to(Path.home()) else str(ROOT)
         self.remote_dir=os.environ.get("INKLING_REMOTE_DIR",default)
@@ -296,7 +302,7 @@ class Cluster:
         return raw
 
     def helper(self,rank,*args):
-        return ["python3","-B",self.root(rank)+"/prepare.py",*map(str,args)]
+        return ["python3","-B",self.root(rank)+"/prepare.py","--model",self.model,*map(str,args)]
 
     def sync_helpers(self):
         helper=(ROOT/"prepare.py").read_bytes()
@@ -392,6 +398,19 @@ class Cluster:
                     labels.get(OWNER+".rank")==str(rank),f"Refusing unrelated container using name {name(rank)} on rank {rank}")
         return obj
 
+    @staticmethod
+    def container_model(container):
+        config=container["Config"]
+        cmd=config.get("Cmd") or []
+        require(cmd.count("--name")==1 and cmd.index("--name")+1<len(cmd),
+                "Container is missing its served model ID")
+        served=cmd[cmd.index("--name")+1]
+        labels=config.get("Labels") or {}
+        # The original launcher served only the normal checkpoint and did not label it.
+        require(served in MODELS.values() and labels.get(OWNER+".model",MODELS["normal"])==served,
+                f"Container model label and served ID disagree: {served}")
+        return served
+
     def secret_paths(self, provision):
         def command(rank,action):
             return ["python3","-B","-c",SECRET_IO,action,self.root(rank)]
@@ -420,13 +439,16 @@ class Cluster:
     def status(self):
         states=parallel(self.owned)
         for r,x in enumerate(states):
-            print(f"Rank {r} ({self.ring.nodes[r]}): {x['State']['Status'] if x else 'absent'}")
-        print(f"{MODEL} | TP4 | context {CONTEXT} | one greedy thinking session | DSpark MTP 7 | BF16 KV")
+            info=f"{x['State']['Status']} | {self.container_model(x)}" if x else "absent"
+            print(f"Rank {r} ({self.ring.nodes[r]}): {info}")
+        print(f"TP4 | context {CONTEXT} | one greedy thinking session | DSpark MTP 7 | BF16 KV")
         print(f"Head API: http://{self.ring.nodes[0]}:{PORT}/v1")
         if all(x and x["State"]["Running"] for x in states):
+            models={self.container_model(x) for x in states}
+            require(len(models)==1,"The running ranks report different model IDs")
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health",timeout=2) as reply: data=json.load(reply)
-                require(data.get("model")==MODEL,"Health endpoint reports another model")
+                require(data.get("model") in models,"Health endpoint reports another model")
                 if data.get("status")=="ok" and data.get("warming") is False:
                     print("API: ready")
                 else:
@@ -435,6 +457,7 @@ class Cluster:
                 print("API is still loading; inspect the rank logs")
 
     def wait_ready(self, expected_ids):
+        model_id=MODELS[self.model]
         deadline=time.monotonic()+900
         print("Waiting for all four ranks and the model health check",flush=True)
         while time.monotonic()<deadline:
@@ -447,22 +470,34 @@ class Cluster:
                     health=json.load(reply)
             except (OSError, ValueError):
                 health={}
-            require(health.get("model") in (None,MODEL),"API port belongs to a different model")
-            if health.get("status")=="ok" and health.get("warming") is False and health.get("model")==MODEL:
-                print(f"{MODEL} is ready at http://{self.ring.nodes[0]}:{PORT}/v1",flush=True)
+            require(health.get("model") in (None,model_id),"API port belongs to a different model")
+            if health.get("status")=="ok" and health.get("warming") is False and health.get("model")==model_id:
+                print(f"{model_id} is ready at http://{self.ring.nodes[0]}:{PORT}/v1",flush=True)
                 print("TP4 | context 1048576 | one greedy thinking session | DSpark MTP 7 | BF16 KV")
                 return
             time.sleep(3)
         raise RuntimeError("Model did not become healthy within 15 minutes")
 
-    def stop(self):
+    def stop(self, selected=None):
         states=parallel(self.owned)
+        if selected:
+            require(all(self.container_model(x)==MODELS[selected] for x in states if x and x["State"]["Running"]),
+                    f"A different model is running; use ./status.sh or omit --model to stop the active model")
         for r,x in enumerate(states):
             if x and x["State"]["Running"]:
                 self.run(r,["docker","stop","-t","30",x["Id"]])
 
     def start(self):
         states=parallel(self.owned)
+        for x in states:
+            if x and x["State"]["Running"]:
+                active=self.container_model(x)
+                require(active==MODELS[self.model],
+                        f"{active} is running; use ./stop.sh before starting {MODELS[self.model]}")
+                labels=x["Config"].get("Labels") or {}
+                if OWNER+".model" in labels:
+                    require(labels.get(OWNER+".dense-sha256")==dense_sha256(self.model),
+                            "Running model weights differ from the recipe; use ./stop.sh before starting the update")
         if all(x and x["State"]["Status"]=="running" for x in states):
             head_image=self.inspect(0,"image",IMAGE)
             require(head_image and all(x["Image"]==head_image["Id"] and image_labels_match(x["Config"].get("Labels")) for x in states),
@@ -489,7 +524,7 @@ class Cluster:
                 hub=self.output(r,self.helper(r,"cache-path"))
                 require(Path(hub).is_absolute() and hub!="/" and "," not in hub and "\n" not in hub,"Invalid hub cache path")
                 self.run(r,["mkdir","-p",root+"/runtime-cache"])
-                cmd=docker_args(r,self.ring,root,hub,image,private_paths[r])
+                cmd=docker_args(r,self.ring,root,hub,image,private_paths[r],self.model)
                 digest=hashlib.sha256(json.dumps(cmd).encode()).hexdigest()
                 x=states[r]
                 if x and (x["Config"].get("Labels") or {}).get(OWNER+".command")==digest:
@@ -526,21 +561,29 @@ class Cluster:
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("action",choices=("start","stop","status","prepare","plan","distribute-image"))
+    actions=p.add_mutually_exclusive_group()
+    actions.add_argument("--plan",dest="start_action",action="store_const",const="plan",help="Show the launch plan")
+    actions.add_argument("--prepare-only",dest="start_action",action="store_const",const="prepare",help="Prepare the selected weights")
+    actions.add_argument("--distribute-image",dest="start_action",action="store_const",const="distribute-image",help="Distribute the runtime image")
+    p.add_argument("--model",choices=tuple(MODELS),help="Select the checkpoint (default: normal)")
     p.add_argument("--ring-env",type=Path,default=Path(os.environ.get("INKLING_RING_ENV","~/llm/spark-vllm-docker/.env")).expanduser())
     p.add_argument("--source-rank",type=int,choices=RANKS,default=os.environ.get("INKLING_SOURCE_RANK"),
                    help="Prefer an explicit model source; default uses the fullest existing Hub cache, then the head")
     p.add_argument("--offline",action="store_true",help="Require all model downloads to be satisfied from existing caches")
     args=p.parse_args()
+    if args.start_action:
+        if args.action!="start":p.error("Start options apply only to start.sh")
+        args.action=args.start_action
     if not args.ring_env.is_file():
         raise RuntimeError(f"Official ring configuration missing: {args.ring_env}. Pass --ring-env PATH or set INKLING_RING_ENV.")
     ring=Ring(ring_file(args.ring_env))
-    cluster=Cluster(ring,args.source_rank,args.offline)
+    cluster=Cluster(ring,args.source_rank,args.offline,args.model or "normal")
     if args.action=="plan":
         roots=[str(ROOT)]+[cluster.remote_dir]*3
-        print(json.dumps({"model":MODEL,"head":ring.nodes[0],"nodes":ring.nodes,"api_port":PORT,
+        print(json.dumps({"model":MODELS[cluster.model],"head":ring.nodes[0],"nodes":ring.nodes,"api_port":PORT,
               "source_rank":cluster.source if cluster.source is not None else "automatic: fullest existing Hub cache, then head",
               "mtu":"read from official interfaces at startup","image":IMAGE,
-              "rank_commands":[docker_args(r,ring,roots[r],"${HF_HUB_CACHE}",IMAGE,"<private rank-secret file>") for r in RANKS],
+              "rank_commands":[docker_args(r,ring,roots[r],"${HF_HUB_CACHE}",IMAGE,"<private rank-secret file>",cluster.model) for r in RANKS],
               "wired_paths_from_head":[[0],[0,1],[0,1,2],[0,3]]},indent=2))
         return
     if args.action=="status":cluster.status();return
@@ -551,7 +594,7 @@ def main():
         elif args.action=="prepare":
             cluster.fabric()
             cluster.prepare()
-        elif args.action=="stop":cluster.stop()
+        elif args.action=="stop":cluster.stop(args.model)
         else:cluster.start()
     finally:
         os.close(lock)
