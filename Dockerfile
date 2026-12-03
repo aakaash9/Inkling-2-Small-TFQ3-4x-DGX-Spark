@@ -7,21 +7,17 @@ RUN curl -fsSL --retry 3 https://ziglang.org/download/0.17.0/zig-aarch64-linux-0
     && mkdir /opt/zig && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1 && rm /tmp/zig.tar.xz
 WORKDIR /src
 RUN git init -q && git remote add origin https://github.com/ashhart/TensorFold.git \
-    && git fetch --depth=1 origin 043ee2bf6029e44501723f7628ac29c28359f645 \
-    && git checkout --detach FETCH_HEAD && test "$(git rev-parse HEAD)" = 043ee2bf6029e44501723f7628ac29c28359f645
+    && git fetch --depth=1 origin fb00ac31e4823c7370006a51f60b2727c997a205 \
+    && git checkout --detach FETCH_HEAD && test "$(git rev-parse HEAD)" = fb00ac31e4823c7370006a51f60b2727c997a205
 COPY native-adapter.patch /tmp/inkling.patch
-COPY rank-watch.patch /tmp/rank-watch.patch
-RUN echo 'ea340a52fa0e14a06d8c0e51ebda6b2233158c1184b6c6e32f4073036781a1c3  /tmp/inkling.patch' | sha256sum -c - \
+RUN echo '79a295db21e43c01727c35d0f2a52812778a6a8482c9cc5246d19dddf0958b59  /tmp/inkling.patch' | sha256sum -c - \
     && git apply --check /tmp/inkling.patch && git apply /tmp/inkling.patch \
-    && echo 'f129117c363940b489a3f53cfd5c235314131b84ab1c1d3e219c8a2dbd229eea  /tmp/rank-watch.patch' | sha256sum -c - \
-    && git apply --check /tmp/rank-watch.patch && git apply /tmp/rank-watch.patch \
     && /usr/local/cuda/bin/nvcc --version | grep -F 'V13.0.88' \
     && /opt/zig/zig test zig/src/families/inkling2_small/attention_staged.zig \
     && /opt/zig/zig build test-inkling2-small-host check-native-cuda-host test-runtime-host -Dfixed-cpu -j4 --summary failures \
-    && /opt/zig/zig build -Dgpu=spark -Doptimize=safe -Dnvcc=/usr/local/cuda/bin/nvcc -Dversion=1.3.7 --prefix /out -j4 --summary failures
-# Check the actual code embedded in the native server. Host ELF metadata can vary
-# with the build directory even when every relevant GPU image is identical.
-RUN python3 - <<'PY'
+    && /opt/zig/zig build -Dgpu=spark -Doptimize=safe -Dnvcc=/usr/local/cuda/bin/nvcc -Dversion=1.3.8 --prefix /out -j4 --summary failures
+# Verify and record the fresh GPU images embedded in this build.
+RUN python3 - <<'PYTHON'
 import hashlib
 from pathlib import Path
 
@@ -30,29 +26,33 @@ expected = {
     "inkling2_small_draft": "03892c28fe8a4d489e0604d7561b1270a0985d8206d94326e77a07086449b523",
     "inkling2_small_verify": "5ca8dd684e93cfb37e05e550f8f8807410cd17d59b4595ce6b5524272f5f5c4c",
     "inkling2_small_prompt": "5dd0aa9e2dbd0ccff15716e6cf0da6cf25857729868c918eedb3c6d848c0863d",
-    "tfq3": "7e79f5c9fa0db8a02f7284561cef71b5fabe1ac495b810ff4d7b48be324634b4",
-    "tfq3_moe": "ad1cac1015c7cf2de82e0e2cbc3f911b216bf0e3659c26f9e48039f0109680ef",
+    "tfq3": "9eeeb73562f00c91e99c6acc1798101769b01ed09ed321c0db12a7bbdd53d642",
+    "tfq3_moe": "72e1e44277cd1532c3658741940ebdad9107c0bceae25f0caad13e0c886104aa",
     "experts": "3b1a0017b4a108b82536de2ea6432ba32d239cb6cbd2e993d80b2ecabcb82249",
 }
 server = Path("/out/native/bin/tensorfold-native").read_bytes()
-for name, want in expected.items():
+checksums = []
+for name, digest in expected.items():
+    embedded = set()
     for path in Path(".zig-cache/o").glob("*/" + name + ".fatbin"):
         image = path.read_bytes()
-        if hashlib.sha256(image).hexdigest() == want and server.count(image) == 1:
-            break
-    else:
+        if len(image) > 1024 and server.count(image) == 1:
+            embedded.add(hashlib.sha256(image).hexdigest())
+    if embedded != {digest}:
         raise SystemExit("Missing or changed embedded GPU image: " + name)
-PY
+    checksums.append(f"{digest}  {name}.fatbin")
+Path("/out/inkling-cuda.sha256").write_text("\n".join(checksums) + "\n")
+PYTHON
 
 FROM nvidia/cuda:13.3.1-runtime-ubuntu24.04@sha256:585155539dd4ff2ab653ee59d812aae81a9406a5804596d516c06e3a5719eb26
-LABEL org.opencontainers.image.revision="043ee2bf6029e44501723f7628ac29c28359f645" \
-      io.tensorfold.inkling.patch="ea340a52fa0e14a06d8c0e51ebda6b2233158c1184b6c6e32f4073036781a1c3" \
-      io.tensorfold.inkling.rank-watch="f129117c363940b489a3f53cfd5c235314131b84ab1c1d3e219c8a2dbd229eea" \
+LABEL org.opencontainers.image.revision="fb00ac31e4823c7370006a51f60b2727c997a205" \
+      io.tensorfold.inkling.patch="79a295db21e43c01727c35d0f2a52812778a6a8482c9cc5246d19dddf0958b59" \
       io.tensorfold.inkling.nccl-sha256="fc7ea66334edbc934aa25959b9907dbb2b91a1d2485beff18839afc45cbc08d0"
 RUN apt-get update && apt-get install -y --no-install-recommends libibverbs1 ibverbs-providers rdma-core \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/native/bin/tensorfold-native /opt/inkling/tensorfold
 COPY --from=build /src/LICENSE /src/NOTICE /src/NOTICE.inkling2-small /src/THIRD_PARTY_NOTICES.md /usr/share/doc/tensorfold/
 COPY --from=build /src/LICENSES/ /usr/share/doc/tensorfold/LICENSES/
+COPY --from=build /out/inkling-cuda.sha256 /usr/share/doc/tensorfold/inkling-cuda.sha256
 RUN echo 'fc7ea66334edbc934aa25959b9907dbb2b91a1d2485beff18839afc45cbc08d0  /usr/lib/aarch64-linux-gnu/libnccl.so.2' | sha256sum -c -
 ENTRYPOINT ["/opt/inkling/tensorfold"]

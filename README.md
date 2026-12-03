@@ -2,7 +2,7 @@
 
 Serve [Inkling-2-Small-TFQ3-4bit](https://huggingface.co/aakaashj/Inkling-2-Small-TFQ3-4bit) with TensorFold on four 128 GB DGX Sparks connected as a switchless ring. The head serves an OpenAI-compatible API on port **8888**. The recipe uses four ranks, one greedy text session, thinking, the bundled DSpark MTP drafter with up to seven proposals, BF16 KV and a 1,048,576-token window shared by prompt and response. Each container has a 112 GiB memory limit with swap disabled.
 
-Tested on four 128 GB DGX Sparks with the official ring at MTU 1500. An offline start and a full stop and restart each reproduced the same 633 reference tokens and accepted 350 of 477 MTP proposals. A cold 8,008-token prompt took 8.58 and 8.35 seconds on those two starts. The configured context window was 1,048,576 tokens throughout.
+Earlier 1.3.7 validation on four 128 GB DGX Sparks used the official ring at MTU 1500. An offline start and a full stop and restart each reproduced the same 633 reference tokens and accepted 350 of 477 MTP proposals. A cold 8,008-token prompt took 8.58 and 8.35 seconds on those two starts. The configured context window was 1,048,576 tokens throughout.
 
 ## Requirements
 
@@ -14,12 +14,12 @@ Tested on four 128 GB DGX Sparks with the official ring at MTU 1500. An offline 
 ## Build and start
 
 ```sh
-docker build --platform linux/arm64 -t inkling-small-tfq3:1.3.7-stock-ring .
+docker build --platform linux/arm64 -t inkling-small-tfq3:1.3.8-stock-ring .
 ./start.sh --plan
 ./start.sh
 ```
 
-The build compiles the pinned native adapter for GB10 with CUDA 13.0.88 and Zig 0.17.0 and verifies the seven embedded GPU images. The pinned NVIDIA runtime supplies cuBLAS 13.6 and stock NCCL 2.30.7. The launcher uses all four RoCE interfaces per Spark, both rails per cable and four NCCL channels. NCCL establishes connections as the model uses them. [Four-node ring networking](https://github.com/eugr/spark-vllm-docker/blob/11b6375c83c279d9da46d8bca5e3888294ff2607/docs/NETWORKING.md#L1017-L1047)
+The build compiles the pinned native adapter for GB10 with CUDA 13.0.88 and Zig 0.17.0 and records the SHA-256 of the seven verified embedded GPU images. The pinned NVIDIA runtime supplies cuBLAS 13.6 and stock NCCL 2.30.7. The launcher uses all four RoCE interfaces per Spark, both rails per cable and four NCCL channels. NCCL establishes connections as the model uses them. [Four-node ring networking](https://github.com/eugr/spark-vllm-docker/blob/11b6375c83c279d9da46d8bca5e3888294ff2607/docs/NETWORKING.md#L1017-L1047)
 
 The first start distributes the built image, verifies the weights, prepares the rank views, provisions a private shared key for rank monitoring and waits for the model to become ready. Allow several minutes for the source rank's first file verification and for loading. Later starts reuse verified assets. The rank key is an internal cluster credential. Access to the inference API should be limited to the intended network or your authenticated gateway.
 
@@ -47,4 +47,4 @@ Each rank serves 96 of the 384 experts in each of 48 layers and reads the shared
 
 ## Source and scope
 
-The image applies the Inkling Small TFQ3 adapter to [TensorFold commit 043ee2bf](https://github.com/ashhart/TensorFold/commit/043ee2bf6029e44501723f7628ac29c28359f645), followed by the rank-watch authentication changes from [TensorFold #3041](https://github.com/ashhart/TensorFold/pull/3041). Docker verifies the source patches, Zig archive and the stock runtime's NCCL library against their pinned digests. This recipe targets four GB10 GPUs on the manual ring and a single text session.
+The candidate image applies the Inkling Small TFQ3 adapter to [TensorFold 1.3.8](https://github.com/ashhart/TensorFold/releases/tag/v1.3.8) at commit `fb00ac31e4823c7370006a51f60b2727c997a205`. The release supplies rank authentication. Docker verifies the adapter patch, Zig archive and the stock runtime's NCCL library against their pinned digests. Four-Spark inference validation of this update is pending. This recipe targets four GB10 GPUs on the manual ring and a single text session.

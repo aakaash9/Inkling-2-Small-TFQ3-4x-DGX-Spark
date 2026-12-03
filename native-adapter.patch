@@ -1,6 +1,6 @@
 diff --git a/NOTICE.inkling2-small b/NOTICE.inkling2-small
 new file mode 100644
-index 000000000..08d021738
+index 0000000000000000000000000000000000000000..08d02173804656955679f1a0505a657f4a6e44f3
 --- /dev/null
 +++ b/NOTICE.inkling2-small
 @@ -0,0 +1,12 @@
@@ -17,7 +17,7 @@ index 000000000..08d021738
 +head f3a76198303e2d0f515d45cfc136f45b442c034e (Apache-2.0).
 +The EP4 implementation additionally preserves the bundled DSpark state.
 diff --git a/zig/build/cuda.zig b/zig/build/cuda.zig
-index 97573f8fd..85634662d 100644
+index 8a2e9bedb1f4a0cf4537a32972907a6684f0a9cb..b3616a587289b4bd9e58a87e562102947d60e86e 100644
 --- a/zig/build/cuda.zig
 +++ b/zig/build/cuda.zig
 @@ -95,6 +95,8 @@ pub fn targets(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
@@ -29,7 +29,7 @@ index 97573f8fd..85634662d 100644
      const cli = b.createModule(.{ .root_source_file = b.path("zig/src/cli/cuda_main.zig"), .target = target, .optimize = optimize, .link_libc = true, .strip = strip });
      const native = engines(b, target, optimize, cuda, mods.core, mods.lanes, mods.nemotron, mods.heat, mods.qwen35, mods.qwen_vision);
      for ([_]struct { []const u8, *std.Build.Module }{ .{ "cuda", cuda }, .{ "core", mods.core }, .{ "lanes", mods.lanes }, .{ "nemotron", mods.nemotron }, .{ "dory", native.engines.import_table.get("dory").? }, .{ "cluster", @import("cluster_cuda.zig").module(b, target, optimize, mods.lanes, mods.core, native.canon, native.verbs) }, .{ "ricursive_cuda", native.engines.import_table.get("ricursive_cuda").? } }) |m| cli.addImport(m[0], m[1]);
-@@ -265,6 +267,7 @@ pub fn hostTests(b: *std.Build, draft_ids: *std.Build.Module, build_options: *st
+@@ -294,6 +296,7 @@ pub fn hostTests(b: *std.Build, draft_ids: *std.Build.Module, build_options: *st
      const runtime_host = b.step("test-runtime-host", "Shared CUDA runtime and graph host regressions");
      runtime_host.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cuda })).step);
      const mods = family(b, host, .ReleaseSafe, cuda, draft_ids);
@@ -38,7 +38,7 @@ index 97573f8fd..85634662d 100644
          .root_source_file = b.path("zig/src/families/flashnext/cuda_tfq3.zig"),
          .target = host,
 diff --git a/zig/build/cuda_engines.zig b/zig/build/cuda_engines.zig
-index d29df13b2..e25da578a 100644
+index 4ff03c707d430bfcde5942e4d85904d168244c5c..d6ffb5c6908e1ce6ec76a7f6620a6a80d31777a8 100644
 --- a/zig/build/cuda_engines.zig
 +++ b/zig/build/cuda_engines.zig
 @@ -93,6 +93,7 @@ pub fn engines(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
@@ -50,7 +50,7 @@ index d29df13b2..e25da578a 100644
              .{ .name = "lfm3_cuda", .module = @import("lfm3_cuda.zig").module(b, target, optimize, cuda, core, lanes) },
              .{ .name = "dory", .module = @import("dory.zig").module(b, target, optimize, cuda, core, lanes) },
 diff --git a/zig/build/cuda_kernels.zig b/zig/build/cuda_kernels.zig
-index 404588a95..8b9e8098e 100644
+index dd3ab1b3b1402aaf216c12996ffe0e2f5044e8a0..6837b1c31c8dc82be16a61fd2bf7e23ddba2f3c9 100644
 --- a/zig/build/cuda_kernels.zig
 +++ b/zig/build/cuda_kernels.zig
 @@ -53,6 +53,10 @@ const torch_ops = &[_][]const u8{ "-O3", "--fmad=false", "--ftz=false" };
@@ -66,7 +66,7 @@ index 404588a95..8b9e8098e 100644
      .{ .name = "qwen4_hc", .flags = glue },
 diff --git a/zig/build/inkling2_small.zig b/zig/build/inkling2_small.zig
 new file mode 100644
-index 000000000..99862e310
+index 0000000000000000000000000000000000000000..99862e31061a7f0a1af4554459bac6660db3e0f8
 --- /dev/null
 +++ b/zig/build/inkling2_small.zig
 @@ -0,0 +1,36 @@
@@ -108,7 +108,7 @@ index 000000000..99862e310
 +}
 diff --git a/zig/kernels/cuda/inkling2_small.cu b/zig/kernels/cuda/inkling2_small.cu
 new file mode 100644
-index 000000000..c549bc147
+index 0000000000000000000000000000000000000000..c549bc147a54903ca07c830c2f3ff7d8b1f81c52
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small.cu
 @@ -0,0 +1,17 @@
@@ -131,7 +131,7 @@ index 000000000..c549bc147
 +extern "C" __global__ __launch_bounds__(128) void tf_ik_attention_prefill6_fallback(InklingAttention a,const unsigned*flags){ik_grouped_prefill_fallback<6>(a,flags);}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_attention.cuh b/zig/kernels/cuda/inkling2_small/inkling2_attention.cuh
 new file mode 100644
-index 000000000..c2d17ec4c
+index 0000000000000000000000000000000000000000..c2d17ec4c4cbb232c5f307ceffcad6e79fc6df41
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_attention.cuh
 @@ -0,0 +1,160 @@
@@ -297,7 +297,7 @@ index 000000000..c2d17ec4c
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_attention_decode.cuh b/zig/kernels/cuda/inkling2_small/inkling2_attention_decode.cuh
 new file mode 100644
-index 000000000..f12a58505
+index 0000000000000000000000000000000000000000..f12a58505549524779d6990b54cc2592f77d009c
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_attention_decode.cuh
 @@ -0,0 +1,180 @@
@@ -483,7 +483,7 @@ index 000000000..f12a58505
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_attention_prefill.cuh b/zig/kernels/cuda/inkling2_small/inkling2_attention_prefill.cuh
 new file mode 100644
-index 000000000..11702be06
+index 0000000000000000000000000000000000000000..11702be06c52fa67c58e8522d13c60be86cf4279
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_attention_prefill.cuh
 @@ -0,0 +1,401 @@
@@ -890,7 +890,7 @@ index 000000000..11702be06
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_attention_staged.cuh b/zig/kernels/cuda/inkling2_small/inkling2_attention_staged.cuh
 new file mode 100644
-index 000000000..40e3790ba
+index 0000000000000000000000000000000000000000..40e3790ba98caff68085acaa87e6899fe11b9b3f
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_attention_staged.cuh
 @@ -0,0 +1,238 @@
@@ -1134,7 +1134,7 @@ index 000000000..40e3790ba
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_common.cuh b/zig/kernels/cuda/inkling2_small/inkling2_common.cuh
 new file mode 100644
-index 000000000..88f250765
+index 0000000000000000000000000000000000000000..88f250765beafa0b3f46bb4911f95298862e7b05
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_common.cuh
 @@ -0,0 +1,53 @@
@@ -1193,7 +1193,7 @@ index 000000000..88f250765
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_conv.cuh b/zig/kernels/cuda/inkling2_small/inkling2_conv.cuh
 new file mode 100644
-index 000000000..3b49972b0
+index 0000000000000000000000000000000000000000..3b49972b05dad8107b2411659357b6aac5e38f20
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_conv.cuh
 @@ -0,0 +1,33 @@
@@ -1232,7 +1232,7 @@ index 000000000..3b49972b0
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_graph.cuh b/zig/kernels/cuda/inkling2_small/inkling2_graph.cuh
 new file mode 100644
-index 000000000..bc1098929
+index 0000000000000000000000000000000000000000..bc1098929c504ca7dbe7bdcfee944a6febbe4814
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_graph.cuh
 @@ -0,0 +1,61 @@
@@ -1299,7 +1299,7 @@ index 000000000..bc1098929
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_heads.cuh b/zig/kernels/cuda/inkling2_small/inkling2_heads.cuh
 new file mode 100644
-index 000000000..de45795e5
+index 0000000000000000000000000000000000000000..de45795e59cee07fc65a7aa5616c493d6aa7e4a2
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_heads.cuh
 @@ -0,0 +1,36 @@
@@ -1341,7 +1341,7 @@ index 000000000..de45795e5
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_residual.cuh b/zig/kernels/cuda/inkling2_small/inkling2_residual.cuh
 new file mode 100644
-index 000000000..517363624
+index 0000000000000000000000000000000000000000..5173636242fa884c300e5331e0873c14d4d11558
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_residual.cuh
 @@ -0,0 +1,86 @@
@@ -1433,7 +1433,7 @@ index 000000000..517363624
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_route.cuh b/zig/kernels/cuda/inkling2_small/inkling2_route.cuh
 new file mode 100644
-index 000000000..9b54fdd8f
+index 0000000000000000000000000000000000000000..9b54fdd8f19c3ea5c1ba7a64592a419320c53ca4
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_route.cuh
 @@ -0,0 +1,88 @@
@@ -1527,7 +1527,7 @@ index 000000000..9b54fdd8f
 +}
 diff --git a/zig/kernels/cuda/inkling2_small/inkling2_rows.cuh b/zig/kernels/cuda/inkling2_small/inkling2_rows.cuh
 new file mode 100644
-index 000000000..03ebc4079
+index 0000000000000000000000000000000000000000..03ebc4079dc89fa565fb831bffce2a4147858ca5
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small/inkling2_rows.cuh
 @@ -0,0 +1,43 @@
@@ -1576,7 +1576,7 @@ index 000000000..03ebc4079
 +}
 diff --git a/zig/kernels/cuda/inkling2_small_draft.cu b/zig/kernels/cuda/inkling2_small_draft.cu
 new file mode 100644
-index 000000000..aa9cb900c
+index 0000000000000000000000000000000000000000..aa9cb900c9f13aedc31fb4408c540cb49fdcf2f5
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small_draft.cu
 @@ -0,0 +1,142 @@
@@ -1724,7 +1724,7 @@ index 000000000..aa9cb900c
 +}
 diff --git a/zig/kernels/cuda/inkling2_small_prompt.cu b/zig/kernels/cuda/inkling2_small_prompt.cu
 new file mode 100644
-index 000000000..df716cc1c
+index 0000000000000000000000000000000000000000..df716cc1c359db4102c1b8de9c87eed40f1ba24c
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small_prompt.cu
 @@ -0,0 +1,494 @@
@@ -2224,7 +2224,7 @@ index 000000000..df716cc1c
 +}
 diff --git a/zig/kernels/cuda/inkling2_small_verify.cu b/zig/kernels/cuda/inkling2_small_verify.cu
 new file mode 100644
-index 000000000..17c36232b
+index 0000000000000000000000000000000000000000..17c36232b4320df738cfc9e04e829f7d01822625
 --- /dev/null
 +++ b/zig/kernels/cuda/inkling2_small_verify.cu
 @@ -0,0 +1,11 @@
@@ -2240,7 +2240,7 @@ index 000000000..17c36232b
 +    }
 +}
 diff --git a/zig/src/core/contract/gates.zig b/zig/src/core/contract/gates.zig
-index 1a3ab327a..a9564d9d3 100644
+index 1a3ab327a56b991bbb4d4eff47545dc2646f72cb..a9564d9d31c58c791d40bd2f3ffec603230cefc2 100644
 --- a/zig/src/core/contract/gates.zig
 +++ b/zig/src/core/contract/gates.zig
 @@ -141,7 +141,8 @@ fn say(v: Verdict, at: Gate, name: []const u8, comptime fmt: []const u8, args: a
@@ -2278,7 +2278,7 @@ index 1a3ab327a..a9564d9d3 100644
 +}
 diff --git a/zig/src/core/contract/inkling2_small_records.zig b/zig/src/core/contract/inkling2_small_records.zig
 new file mode 100644
-index 000000000..3d56ca407
+index 0000000000000000000000000000000000000000..3d56ca407795490a960020a46595d3d521daecd5
 --- /dev/null
 +++ b/zig/src/core/contract/inkling2_small_records.zig
 @@ -0,0 +1,29 @@
@@ -2312,7 +2312,7 @@ index 000000000..3d56ca407
 +    .{ .launch = .{ .name = "inkling global prefill query reload", .symbol = "tf_ik_attention_prefill3_reload", .image = "inkling2_small", .threads = 384, .min_sm = 121 }, .usage = .{ .{ .regs = 0, .static = 0 }, .{ .regs = 0, .static = 0 }, .{ .regs = 0, .static = 0 }, .{ .regs = 0, .static = 0 }, .{ .regs = 80, .static = 39744, .bound = 384, .local = 8 } }, .later_pending = true },
 +};
 diff --git a/zig/src/core/contract/registry.zig b/zig/src/core/contract/registry.zig
-index 0aec815fe..58f84c406 100644
+index 9e55781bd431b538a79c1f841d37846279595537..26d5c3e912f73624333943e14d3d17ed2bd2f788 100644
 --- a/zig/src/core/contract/registry.zig
 +++ b/zig/src/core/contract/registry.zig
 @@ -26,7 +26,7 @@ const qmmf_f32_symbol = "_ZN7tf_qmmf11qmmf_kernelILi0ELi{d}ELi64ELi1ELi4ELi4ELb1
@@ -2325,7 +2325,7 @@ index 0aec815fe..58f84c406 100644
      .{ .launch = .{ .name = "norms tf_rms_rows_sums", .symbol = "tf_rms_rows_sums", .image = "norms", .threads = 1024 }, .usage = .{ .{ .regs = 31, .static = 132, .bound = 1024 }, .{ .regs = 37, .static = 132, .bound = 1024 }, .{ .regs = 37, .static = 132, .bound = 1024 }, .{ .regs = 34, .static = 132, .bound = 1024 }, .{ .regs = 34, .static = 132, .bound = 1024 } } },
      .{ .launch = .{ .name = "route_rows tf_route_logits", .symbol = "tf_route_logits", .image = "route_rows", .threads = 128, .dynamic = 26112 }, .usage = .{ .{ .regs = 32, .static = 0, .bound = 128 }, .{ .regs = 39, .static = 0, .bound = 128 }, .{ .regs = 39, .static = 0, .bound = 128 }, .{ .regs = 35, .static = 0, .bound = 128 }, .{ .regs = 34, .static = 0, .bound = 128 } } },
 diff --git a/zig/src/cuda/cublaslt.zig b/zig/src/cuda/cublaslt.zig
-index 730e83dff..09e7953a4 100644
+index 730e83dff37b1ecea7e02f92d38700d34029152d..09e7953a4047c4d2af62bfe407b2678071086f38 100644
 --- a/zig/src/cuda/cublaslt.zig
 +++ b/zig/src/cuda/cublaslt.zig
 @@ -177,6 +177,30 @@ pub const Linear = struct {
@@ -2360,10 +2360,10 @@ index 730e83dff..09e7953a4 100644
          const api = self.lt.api;
          _ = api.cublasLtMatmulPreferenceDestroy(self.pref);
 diff --git a/zig/src/cuda/kernels.zig b/zig/src/cuda/kernels.zig
-index 134468242..1ca968267 100644
+index 656ad3a509dad702b0e04e4ffca6564c8271b69d..3b147cca1e10c443a7299584faf83ca0d0a1f7ad 100644
 --- a/zig/src/cuda/kernels.zig
 +++ b/zig/src/cuda/kernels.zig
-@@ -232,3 +232,9 @@ pub const train_attn: []const u8 = if (available) &Blob("fatbin_train_attn").byt
+@@ -245,3 +245,9 @@ pub const train_attn: []const u8 = if (available) &Blob("fatbin_train_attn").byt
  pub const flashnext_train: []const u8 = if (available) &Blob("fatbin_flashnext_train").bytes else &.{};
  pub const attn_train: []const u8 = if (available) &Blob("fatbin_attn_train").bytes else &.{};
  pub const qwen27_train: []const u8 = if (available) &Blob("fatbin_qwen27_train").bytes else &.{};
@@ -2374,7 +2374,7 @@ index 134468242..1ca968267 100644
 +pub const inkling2_small_verify: []const u8 = if (available) &Blob("fatbin_inkling2_small_verify").bytes else &.{};
 +pub const inkling2_small_prompt: []const u8 = if (available) &Blob("fatbin_inkling2_small_prompt").bytes else &.{};
 diff --git a/zig/src/cuda/tp_group.zig b/zig/src/cuda/tp_group.zig
-index 147b046ee..f0a9a0856 100644
+index 147b046ee56df168d97f02ee316af1ab666758a1..f0a9a08566d3724b72cdf9c40aa11d4d3902290c 100644
 --- a/zig/src/cuda/tp_group.zig
 +++ b/zig/src/cuda/tp_group.zig
 @@ -94,6 +94,11 @@ pub const Group = struct {
@@ -2427,7 +2427,7 @@ index 147b046ee..f0a9a0856 100644
 +}
 diff --git a/zig/src/families/inkling2_small/attention_staged.zig b/zig/src/families/inkling2_small/attention_staged.zig
 new file mode 100644
-index 000000000..19e0b9644
+index 0000000000000000000000000000000000000000..19e0b964410b403caa5c560d53ed35021e27cc29
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/attention_staged.zig
 @@ -0,0 +1,135 @@
@@ -2568,7 +2568,7 @@ index 000000000..19e0b9644
 +}
 diff --git a/zig/src/families/inkling2_small/backend.zig b/zig/src/families/inkling2_small/backend.zig
 new file mode 100644
-index 000000000..dcc834268
+index 0000000000000000000000000000000000000000..dcc834268567ec46c61a9f4c51afff68f9eb37ee
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/backend.zig
 @@ -0,0 +1,252 @@
@@ -2826,7 +2826,7 @@ index 000000000..dcc834268
 +}
 diff --git a/zig/src/families/inkling2_small/decode_graphs.zig b/zig/src/families/inkling2_small/decode_graphs.zig
 new file mode 100644
-index 000000000..9754525d3
+index 0000000000000000000000000000000000000000..9754525d3fa132fa3b5db47b2f7a25ce70ecdc08
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/decode_graphs.zig
 @@ -0,0 +1,81 @@
@@ -2913,7 +2913,7 @@ index 000000000..9754525d3
 +}
 diff --git a/zig/src/families/inkling2_small/draft.zig b/zig/src/families/inkling2_small/draft.zig
 new file mode 100644
-index 000000000..bdb75332f
+index 0000000000000000000000000000000000000000..bdb75332f3818c982b237e6c1b945c938f2993fb
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/draft.zig
 @@ -0,0 +1,245 @@
@@ -3164,7 +3164,7 @@ index 000000000..bdb75332f
 +};
 diff --git a/zig/src/families/inkling2_small/draft_commit.zig b/zig/src/families/inkling2_small/draft_commit.zig
 new file mode 100644
-index 000000000..3458aff7e
+index 0000000000000000000000000000000000000000..3458aff7eb2e48d86119feba1f2eac23473910ba
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/draft_commit.zig
 @@ -0,0 +1,19 @@
@@ -3189,7 +3189,7 @@ index 000000000..3458aff7e
 +}
 diff --git a/zig/src/families/inkling2_small/draft_config.zig b/zig/src/families/inkling2_small/draft_config.zig
 new file mode 100644
-index 000000000..a97ae8a49
+index 0000000000000000000000000000000000000000..a97ae8a49d5f1c886c8ee201d1ea44f2e6aba1f9
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/draft_config.zig
 @@ -0,0 +1,81 @@
@@ -3276,7 +3276,7 @@ index 000000000..a97ae8a49
 +}
 diff --git a/zig/src/families/inkling2_small/exl3_config.zig b/zig/src/families/inkling2_small/exl3_config.zig
 new file mode 100644
-index 000000000..6aaeb6635
+index 0000000000000000000000000000000000000000..6aaeb66356edb6f03d09aaf5e09a1da3309f0095
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/exl3_config.zig
 @@ -0,0 +1,159 @@
@@ -3441,7 +3441,7 @@ index 000000000..6aaeb6635
 +}
 diff --git a/zig/src/families/inkling2_small/experts.zig b/zig/src/families/inkling2_small/experts.zig
 new file mode 100644
-index 000000000..5f9d8a296
+index 0000000000000000000000000000000000000000..5f9d8a296cb98c58602a11da7fe45e7ef294395b
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/experts.zig
 @@ -0,0 +1,55 @@
@@ -3502,7 +3502,7 @@ index 000000000..5f9d8a296
 +}
 diff --git a/zig/src/families/inkling2_small/files.zig b/zig/src/families/inkling2_small/files.zig
 new file mode 100644
-index 000000000..32e8a1a81
+index 0000000000000000000000000000000000000000..32e8a1a815b28f83189617e34b1dea28b928da29
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/files.zig
 @@ -0,0 +1,51 @@
@@ -3559,7 +3559,7 @@ index 000000000..32e8a1a81
 +};
 diff --git a/zig/src/families/inkling2_small/fixtures/checkpoint.json b/zig/src/families/inkling2_small/fixtures/checkpoint.json
 new file mode 100644
-index 000000000..10ff278d8
+index 0000000000000000000000000000000000000000..10ff278d8de6a7bdb4d4753cc8b3bb5ccad1e244
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/fixtures/checkpoint.json
 @@ -0,0 +1,85 @@
@@ -3650,7 +3650,7 @@ index 000000000..10ff278d8
 +}
 diff --git a/zig/src/families/inkling2_small/forward.zig b/zig/src/families/inkling2_small/forward.zig
 new file mode 100644
-index 000000000..46e3ea6fb
+index 0000000000000000000000000000000000000000..46e3ea6fb29292ec32e923ce66ca958f5884a362
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/forward.zig
 @@ -0,0 +1,677 @@
@@ -4333,7 +4333,7 @@ index 000000000..46e3ea6fb
 +}
 diff --git a/zig/src/families/inkling2_small/inkling2.zig b/zig/src/families/inkling2_small/inkling2.zig
 new file mode 100644
-index 000000000..fac060a9b
+index 0000000000000000000000000000000000000000..fac060a9bc7eb84d68cefbc56cd62554fd6ba633
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/inkling2.zig
 @@ -0,0 +1,31 @@
@@ -4370,7 +4370,7 @@ index 000000000..fac060a9b
 +}
 diff --git a/zig/src/families/inkling2_small/kept.zig b/zig/src/families/inkling2_small/kept.zig
 new file mode 100644
-index 000000000..c8861d489
+index 0000000000000000000000000000000000000000..c8861d489f8311777146ee97ea5501aa789473f4
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/kept.zig
 @@ -0,0 +1,193 @@
@@ -4569,7 +4569,7 @@ index 000000000..c8861d489
 +}
 diff --git a/zig/src/families/inkling2_small/kernels.zig b/zig/src/families/inkling2_small/kernels.zig
 new file mode 100644
-index 000000000..76b713911
+index 0000000000000000000000000000000000000000..76b7139119b1d8155c1f4f54449488f447a45a2c
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/kernels.zig
 @@ -0,0 +1,89 @@
@@ -4664,7 +4664,7 @@ index 000000000..76b713911
 +}
 diff --git a/zig/src/families/inkling2_small/link.zig b/zig/src/families/inkling2_small/link.zig
 new file mode 100644
-index 000000000..b3cd00353
+index 0000000000000000000000000000000000000000..b3cd00353306e64a841d02b3fcddc96e74cee45b
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/link.zig
 @@ -0,0 +1,197 @@
@@ -4867,7 +4867,7 @@ index 000000000..b3cd00353
 +}
 diff --git a/zig/src/families/inkling2_small/load_check.zig b/zig/src/families/inkling2_small/load_check.zig
 new file mode 100644
-index 000000000..84e6e986e
+index 0000000000000000000000000000000000000000..84e6e986eecb39bc6b8ade6eaa9b79f073a6a381
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/load_check.zig
 @@ -0,0 +1,47 @@
@@ -4920,7 +4920,7 @@ index 000000000..84e6e986e
 +}
 diff --git a/zig/src/families/inkling2_small/mtp_check.zig b/zig/src/families/inkling2_small/mtp_check.zig
 new file mode 100644
-index 000000000..7471a5f9a
+index 0000000000000000000000000000000000000000..7471a5f9a7f27e2548d6104de9e6e8a41cefe324
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/mtp_check.zig
 @@ -0,0 +1,132 @@
@@ -5058,7 +5058,7 @@ index 000000000..7471a5f9a
 +}
 diff --git a/zig/src/families/inkling2_small/mtp_mock.cc b/zig/src/families/inkling2_small/mtp_mock.cc
 new file mode 100644
-index 000000000..1908449d1
+index 0000000000000000000000000000000000000000..1908449d15d88f2ab14fc2f167a95cbca0616178
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/mtp_mock.cc
 @@ -0,0 +1,56 @@
@@ -5120,7 +5120,7 @@ index 000000000..1908449d1
 +}
 diff --git a/zig/src/families/inkling2_small/native.zig b/zig/src/families/inkling2_small/native.zig
 new file mode 100644
-index 000000000..324e2baed
+index 0000000000000000000000000000000000000000..324e2baedb2f84bb4eec5a034d13fbdb41599e8a
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/native.zig
 @@ -0,0 +1,306 @@
@@ -5432,7 +5432,7 @@ index 000000000..324e2baed
 +}
 diff --git a/zig/src/families/inkling2_small/prefill_audit.zig b/zig/src/families/inkling2_small/prefill_audit.zig
 new file mode 100644
-index 000000000..b0030b3db
+index 0000000000000000000000000000000000000000..b0030b3db3f1c933722a1b38b0205587bd4902b5
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/prefill_audit.zig
 @@ -0,0 +1,128 @@
@@ -5566,7 +5566,7 @@ index 000000000..b0030b3db
 +}
 diff --git a/zig/src/families/inkling2_small/prompt.zig b/zig/src/families/inkling2_small/prompt.zig
 new file mode 100644
-index 000000000..963e30770
+index 0000000000000000000000000000000000000000..963e30770a25c5838924c400590c35c6919b8e84
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/prompt.zig
 @@ -0,0 +1,184 @@
@@ -5756,7 +5756,7 @@ index 000000000..963e30770
 +}
 diff --git a/zig/src/families/inkling2_small/state.zig b/zig/src/families/inkling2_small/state.zig
 new file mode 100644
-index 000000000..5d6608d0b
+index 0000000000000000000000000000000000000000..5d6608d0b60c4f34d884e2407afd741df9d44694
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/state.zig
 @@ -0,0 +1,128 @@
@@ -5890,7 +5890,7 @@ index 000000000..5d6608d0b
 +};
 diff --git a/zig/src/families/inkling2_small/verify_audit.zig b/zig/src/families/inkling2_small/verify_audit.zig
 new file mode 100644
-index 000000000..87a7f694e
+index 0000000000000000000000000000000000000000..87a7f694e6ee5b14e36e1d7be8a8fc07bd412d05
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/verify_audit.zig
 @@ -0,0 +1,60 @@
@@ -5956,7 +5956,7 @@ index 000000000..87a7f694e
 +};
 diff --git a/zig/src/families/inkling2_small/weights.zig b/zig/src/families/inkling2_small/weights.zig
 new file mode 100644
-index 000000000..84fbe44e2
+index 0000000000000000000000000000000000000000..84fbe44e2bd6e92344cd8e81dba5ac84757fdf24
 --- /dev/null
 +++ b/zig/src/families/inkling2_small/weights.zig
 @@ -0,0 +1,225 @@
@@ -6186,31 +6186,31 @@ index 000000000..84fbe44e2
 +    return w;
 +}
 diff --git a/zig/src/native/cuda.zig b/zig/src/native/cuda.zig
-index 425962e86..a6ee656ab 100644
+index b4dd519a76dd0cfb882b7a7a8b0d6b23a02ea558..98315139b1c05ab6219c45681b230ad81e0116bc 100644
 --- a/zig/src/native/cuda.zig
 +++ b/zig/src/native/cuda.zig
-@@ -416,6 +416,7 @@ fn openWith(comptime F: type, a: Allocator, gpa: Allocator, io: std.Io, asked: a
+@@ -414,6 +414,7 @@ fn openWith(comptime F: type, a: Allocator, gpa: Allocator, io: std.Io, asked: a
          }
          try kv_pages.store(F, store, loaded, kept); // its snapshot slots, before a disk probe takes one
          h.store = store;
 +        snaps.bind(F, loaded.target, store);
          if (o.learn_conversations) if (o.learn) |root| {
-             if (F == nemotron.native) try cuda_disk.attach(a, io, &g.ctx, o, root, kernels, loaded, store) else if (F == @import("glm_cuda").native) try @import("cuda_glm_disk.zig").attach(a, io, &g.ctx, o, root, kernels, loaded, store);
+             if (F == nemotron.native) try cuda_disk.attach(a, io, &g.ctx, o, root, kernels, loaded, store) else if (comptime @import("cuda_glm_disk.zig").serves(F)) try @import("cuda_glm_disk.zig").attach(a, io, &g.ctx, o, root, kernels, loaded, store);
              if (comptime cuda_disk.keptDisk(F)) |K| try cuda_disk.attachKept(K, F.model_type, a, io, &g.ctx, o, root, kernels, loaded, store);
 diff --git a/zig/src/native/cuda_families.zig b/zig/src/native/cuda_families.zig
-index 3292de508..4ac0ff748 100644
+index 9e60793abaee5b841c35132f05fb9424047b1b37..c99b5efc5de75f74b409af609bec84bd02892bac 100644
 --- a/zig/src/native/cuda_families.zig
 +++ b/zig/src/native/cuda_families.zig
 @@ -15,7 +15,7 @@ const qwen3 = @import("qwen3_cuda");
  const inkling2 = @import("inkling2");
  
  /// CUDA families provide metadata, open their lane backend and explain their refusals.
--pub const registry = .{ nemotron.native, nemotron.omni, nemotron.transcribe, glm.native, glm.native_dsa, minimax.native, qwen35.native, qwen35.native_moe, flashnext.native, kolibri1.native, gemma4.native, gemma4.native31, spark25.native, dory.native, @import("dots_mocr_cuda").native, @import("muse_spark").native, @import("ricursive_cuda").native, @import("lfm3_cuda").native, @import("lfm2_moe_cuda").native, inkling2.native };
-+pub const registry = .{ nemotron.native, nemotron.omni, nemotron.transcribe, glm.native, glm.native_dsa, minimax.native, qwen35.native, qwen35.native_moe, flashnext.native, kolibri1.native, gemma4.native, gemma4.native31, spark25.native, dory.native, @import("dots_mocr_cuda").native, @import("muse_spark").native, @import("ricursive_cuda").native, @import("lfm3_cuda").native, @import("lfm2_moe_cuda").native, inkling2.native, @import("inkling2_small").native };
+-pub const registry = .{ nemotron.native, nemotron.omni, nemotron.transcribe, glm.native, glm.native_dsa, minimax.native, qwen35.native, qwen35.native_moe, qwen35.native_loop, flashnext.native, kolibri1.native, gemma4.native, gemma4.native31, spark25.native, dory.native, @import("dots_mocr_cuda").native, @import("muse_spark").native, @import("hy4_flash_fp8").native, @import("ricursive_cuda").native, @import("lfm3_cuda").native, @import("lfm2_moe_cuda").native, inkling2.native };
++pub const registry = .{ nemotron.native, nemotron.omni, nemotron.transcribe, glm.native, glm.native_dsa, minimax.native, qwen35.native, qwen35.native_moe, qwen35.native_loop, flashnext.native, kolibri1.native, gemma4.native, gemma4.native31, spark25.native, dory.native, @import("dots_mocr_cuda").native, @import("muse_spark").native, @import("hy4_flash_fp8").native, @import("ricursive_cuda").native, @import("lfm3_cuda").native, @import("lfm2_moe_cuda").native, inkling2.native, @import("inkling2_small").native };
  /// Model types the CUDA opener also takes (`cuda_also_model_types`): listed after the families, with their formats.
  const aliases: usize = blk: {
      var n: usize = 0;
-@@ -44,8 +44,8 @@ pub const families: []const api.Family = blk: {
+@@ -44,8 +44,9 @@ pub const families: []const api.Family = blk: {
  test "every registered family and d1's decision engine are listed for capabilities" {
      try std.testing.expectEqual(@as(usize, registry.len + 6 + aliases), families.len);
      try std.testing.expectEqualStrings("nemotron_h", families[0].model_type);
@@ -6218,11 +6218,12 @@ index 3292de508..4ac0ff748 100644
 -    try std.testing.expectEqualStrings("inkling2_loop", families[registry.len - 1].model_type);
 +    try std.testing.expectEqualStrings("lfm2_moe", families[registry.len - 3].model_type);
 +    try std.testing.expectEqualStrings("inkling2_loop", families[registry.len - 2].model_type);
++    try std.testing.expectEqualStrings("inkling2", families[registry.len - 1].model_type);
+     try std.testing.expectEqualStrings("lfm2_vl", families[registry.len].model_type);
      try std.testing.expectEqualStrings("qwen4", families[registry.len + 2].model_type);
      try std.testing.expectEqualStrings("qwen4_text", families[registry.len + 3].model_type);
-     try std.testing.expectEqualStrings("qwen3", families[registry.len + 4].model_type);
 diff --git a/zig/src/native/cuda_snaps.zig b/zig/src/native/cuda_snaps.zig
-index 7e8382f68..e4d2659c8 100644
+index eb849600c8ecaf0c481592149b26c24e68888e87..44a606e9028774de0306aed055bf50af14297129 100644
 --- a/zig/src/native/cuda_snaps.zig
 +++ b/zig/src/native/cuda_snaps.zig
 @@ -21,6 +21,16 @@ pub fn cacheRules(comptime F: type) api.prompt_cache.Rules {
@@ -6244,7 +6245,7 @@ index 7e8382f68..e4d2659c8 100644
      return if (@hasDecl(F, "warm_quiet")) F.warm_quiet else 0;
 diff --git a/zig/tests/cuda/contract_inkling_attention.zig b/zig/tests/cuda/contract_inkling_attention.zig
 new file mode 100644
-index 000000000..af292a16c
+index 0000000000000000000000000000000000000000..af292a16cbe5cc3d11fe62d59b02b7daca26027d
 --- /dev/null
 +++ b/zig/tests/cuda/contract_inkling_attention.zig
 @@ -0,0 +1,273 @@
@@ -6523,7 +6524,7 @@ index 000000000..af292a16c
 +};
 diff --git a/zig/tests/cuda/contract_inkling_graphs.zig b/zig/tests/cuda/contract_inkling_graphs.zig
 new file mode 100644
-index 000000000..086a822ab
+index 0000000000000000000000000000000000000000..086a822ab9cc5a60670b92b2b11bdc7e5fe88643
 --- /dev/null
 +++ b/zig/tests/cuda/contract_inkling_graphs.zig
 @@ -0,0 +1,225 @@
@@ -6754,7 +6755,7 @@ index 000000000..086a822ab
 +};
 diff --git a/zig/tests/cuda/contract_inkling_m1.zig b/zig/tests/cuda/contract_inkling_m1.zig
 new file mode 100644
-index 000000000..dee21ce29
+index 0000000000000000000000000000000000000000..dee21ce298c671f628a96edbcea6da6c80b01639
 --- /dev/null
 +++ b/zig/tests/cuda/contract_inkling_m1.zig
 @@ -0,0 +1,165 @@
@@ -6925,7 +6926,7 @@ index 000000000..dee21ce29
 +};
 diff --git a/zig/tests/cuda/contract_inkling_prompt.zig b/zig/tests/cuda/contract_inkling_prompt.zig
 new file mode 100644
-index 000000000..703fe43e6
+index 0000000000000000000000000000000000000000..703fe43e69cf868153c37a1ecb55cf0a033bd932
 --- /dev/null
 +++ b/zig/tests/cuda/contract_inkling_prompt.zig
 @@ -0,0 +1,275 @@
@@ -7205,23 +7206,23 @@ index 000000000..703fe43e6
 +    }
 +};
 diff --git a/zig/tests/cuda/contract_limits.zig b/zig/tests/cuda/contract_limits.zig
-index ef3df27bc..e34d1be93 100644
+index deec3bc78e985394c0c85f9a69c960164ffa8261..91d0b96c2721379db668f198c2f688fbe51f2082 100644
 --- a/zig/tests/cuda/contract_limits.zig
 +++ b/zig/tests/cuda/contract_limits.zig
-@@ -31,6 +31,8 @@ pub fn image(name: []const u8) error{UnknownContractImage}![]const u8 {
-     if (@import("contract_deepseek_images.zig").image(name)) |bytes| return bytes;
+@@ -33,6 +33,8 @@ pub fn image(name: []const u8) error{UnknownContractImage}![]const u8 {
      inline for (.{ "l2pf", "l2pace" }) |n|
          if (std.mem.eql(u8, name, n)) return @field(kk, n);
+     if (std.mem.eql(u8, name, "qwen35_mhc")) return kk.qwen35_mhc;
 +    if (std.mem.eql(u8, name, "inkling2_small_prompt")) return kk.inkling2_small_prompt;
 +    if (std.mem.eql(u8, name, "inkling2_small")) return kk.inkling2_small;
      if (std.mem.eql(u8, name, "window_rows")) return kk.window_rows;
      if (std.mem.eql(u8, name, "joint_schema")) return kk.joint_schema;
      if (std.mem.eql(u8, name, "fp8_experts")) return kk.fp8_experts;
 diff --git a/zig/tests/cuda/contract_tests.zig b/zig/tests/cuda/contract_tests.zig
-index db7988b3a..eeab68480 100644
+index 1e29f160e76c720521914072f279cc50535be4e3..d572b2927ad73a2c362b95b992fa66913ef2abaa 100644
 --- a/zig/tests/cuda/contract_tests.zig
 +++ b/zig/tests/cuda/contract_tests.zig
-@@ -561,6 +561,14 @@ fn registered(gpu: check.Gpu, only: []const []const u8, t0: *i96) !g.Tally {
+@@ -586,5 +586,13 @@ fn registered(gpu: check.Gpu, opt: @import("contract_shard.zig").Options, t0: *i
      // int4's gates are family registrations, so `kernel-contract int4` selects them; the skipped-slot check is not one
      const int4 = try @import("contract_int4_run.zig").Set.init(gpu, s, a, &kernels);
      defer int4.deinit();
@@ -7233,6 +7234,5 @@ index db7988b3a..eeab68480 100644
 +    defer if (inkling_graphs) |p| p.destroy();
 +    const inkling_m1 = if (cap == 121) try @import("contract_inkling_m1.zig").Group.create(a, gpu, s, &kernels) else null;
 +    defer if (inkling_m1) |p| p.destroy();
-     var t: g.Tally = .{};
-     try @import("contract_dump.zig").run(a, kernels.items);
-     t0.* = check.now(gpu.io);
+     return @import("contract_after.zig").gates(gpu, &kernels, opt, t0, listed);
+ }

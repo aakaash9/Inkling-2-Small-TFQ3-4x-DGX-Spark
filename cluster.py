@@ -20,10 +20,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MODEL = "Inkling-2-Small-TFQ3-4bit"
-IMAGE = "inkling-small-tfq3:1.3.7-stock-ring"
-BASE_REV = "043ee2bf6029e44501723f7628ac29c28359f645"
-PATCH_SHA = "ea340a52fa0e14a06d8c0e51ebda6b2233158c1184b6c6e32f4073036781a1c3"
-AUTH_SHA = "f129117c363940b489a3f53cfd5c235314131b84ab1c1d3e219c8a2dbd229eea"
+IMAGE = "inkling-small-tfq3:1.3.8-stock-ring"
+BASE_REV = "fb00ac31e4823c7370006a51f60b2727c997a205"
+PATCH_SHA = "79a295db21e43c01727c35d0f2a52812778a6a8482c9cc5246d19dddf0958b59"
 NCCL_LIB = "/usr/lib/aarch64-linux-gnu/libnccl.so.2"
 NCCL_SHA = "fc7ea66334edbc934aa25959b9907dbb2b91a1d2485beff18839afc45cbc08d0"
 SECRET_MOUNT = "/run/inkling/rank-secret"
@@ -119,7 +118,7 @@ def name(rank):
 
 def image_labels_match(labels):
     expected={"org.opencontainers.image.revision":BASE_REV,
-              "io.tensorfold.inkling.patch":PATCH_SHA,"io.tensorfold.inkling.rank-watch":AUTH_SHA,
+              "io.tensorfold.inkling.patch":PATCH_SHA,
               "io.tensorfold.inkling.nccl-sha256":NCCL_SHA}
     return all((labels or {}).get(k)==v for k,v in expected.items())
 
