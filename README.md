@@ -52,7 +52,7 @@ From this recipe directory on the head, stop the active model and start the one 
 
 The default model pins [Hub revision 3b962683](https://huggingface.co/aakaashj/Inkling-2-Small-TFQ3-4bit/tree/3b962683178e8b6dddcf8fb9f6876c4544c27550). Both variants use the standard Hugging Face cache and honor `HF_HUB_CACHE` and `HF_HOME` on each node.
 
-Derisked shares the default model’s expert layers, tokenizer and MTP files. It has one distinct 4.27 GB dense shard. Setup reuses that shard if cached and verifies its SHA-256. Online setup looks for it in `aakaashj/Inkling-2-Small-Derisked-TFQ-Balanced`. Until the Derisked quant is published, selecting it requires a cached copy of that shard. A fresh Derisked installation needs only the selected version of the shard. Keeping both variants adds 4.27 GB of weights per Spark.
+Derisked shares the default model’s expert layers, tokenizer and MTP files. Its only distinct weight file is a 4.27 GB dense shard. Setup checks the shared cache first, downloads missing files from the selected model’s pinned revision and verifies the file hashes. Keeping both variants adds 4.27 GB of weights per Spark. [Derisked Hub revision 9f89523f](https://huggingface.co/aakaashj/Inkling-2-Small-Derisked-TFQ-Balanced/tree/9f89523f058793c2108cd44b191368aa93f50e29)
 
 | Node | Disk space for weights on a fresh installation (decimal GB) |
 |---|---:|

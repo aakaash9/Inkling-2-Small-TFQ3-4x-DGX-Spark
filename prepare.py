@@ -23,6 +23,7 @@ REVISION = "3b962683178e8b6dddcf8fb9f6876c4544c27550"
 VIEW = Path(__file__).resolve().parent / "view"
 DENSE_SHARD = "dense-source/model-00002-of-00004.safetensors"
 DERISKED_REPO = "aakaashj/Inkling-2-Small-Derisked-TFQ-Balanced"
+DERISKED_REVISION = "9f89523f058793c2108cd44b191368aa93f50e29"
 DERISKED_SHA = "eb56a011c4e2ab425db9f691dccd376e9a1fe7cc73c32b07a10967c6e46d47f1"
 MODEL = "normal"
 WORLD, EXPERTS, HIDDEN, INTER = 4, 384, 4608, 2304
@@ -130,8 +131,8 @@ def hub_cache():
     return Path(os.getenv("HF_HUB_CACHE", os.getenv("HUGGINGFACE_HUB_CACHE", home / "hub"))).expanduser().resolve()
 
 
-def snapshot():
-    return hub_cache() / ("models--" + REPO.replace("/", "--")) / "snapshots" / REVISION
+def snapshot(repo=REPO, revision=REVISION):
+    return hub_cache() / ("models--" + repo.replace("/", "--")) / "snapshots" / revision
 
 
 def blob_directory(name):
@@ -140,30 +141,16 @@ def blob_directory(name):
 
 
 def derisked_snapshot_object(name, expected, state):
-    # Hub snapshots may use regular files or global blobs with opaque Xet IDs.
-    # Downloads pinned to a commit can also omit refs/main entirely.
+    # An older snapshot may still contain a byte-identical regular file or opaque Xet blob.
     base = hub_cache()
-    repo = blob_directory(name).parent
-    ref = repo / "refs/main"
-    if not ref.resolve().is_relative_to(base):
-        raise ValueError(f"Hub revision reference resolves outside the cache: {ref}")
-    commits = []
-    try:
-        with ref.open("rb") as fp:
-            raw = fp.read(43)
-    except FileNotFoundError:
-        pass
-    else:
-        if not re.fullmatch(rb"[0-9a-f]{40}\r?\n?", raw):
-            raise ValueError(f"Invalid cached Hub revision: {ref}")
-        commits.append(raw.strip().decode("ascii"))
-    snapshots = repo / "snapshots"
+    snapshots = snapshot(DERISKED_REPO, DERISKED_REVISION).parent
     if not snapshots.resolve().is_relative_to(base):
         raise ValueError(f"Hub snapshots directory resolves outside the cache: {snapshots}")
-    commits.extend(sorted(p.name for p in snapshots.glob("*") if re.fullmatch("[0-9a-f]{40}", p.name)))
+    commits = sorted(p.name for p in snapshots.glob("*")
+                     if p.name != DERISKED_REVISION and re.fullmatch("[0-9a-f]{40}", p.name))
     seen = set()
     cache = {"cache": {}} if state is None else state
-    for commit in dict.fromkeys(commits):
+    for commit in commits:
         path = (snapshots / commit / name).resolve()
         if not path.is_relative_to(base):
             raise ValueError(f"Hub snapshot file resolves outside the cache: {path}")
@@ -186,17 +173,23 @@ def cached_object(name, expected, state=None):
         if current.is_relative_to(base) and current.is_file():
             if current.name == digest:
                 return current
-            if is_derisked_shard(name) and state is not None and state["cache"].get(digest) == stamp(current):
-                return current
-    pinned = snapshot() / name
-    if not is_derisked_shard(name) and pinned.is_file():
-        return pinned
-    # Two published config paths may refer to the same Git blob even in a
-    # snapshot populated without the Hub's usual symlinks.
-    if name in COMMON:
-        for alias, other in COMMON.items():
-            if alias != name and other == expected and (snapshot() / alias).is_file():
-                return snapshot() / alias
+            if state is not None:
+                return verify_object(current, name, expected, state)
+    derivative = snapshot(DERISKED_REPO, DERISKED_REVISION)
+    if name == DENSE_SHARD:
+        roots = (derivative,) if is_derisked_shard(name) else (snapshot(),)
+    else:
+        roots = (snapshot(), derivative)
+    # The shared files are byte-identical in both pinned releases. Prefer
+    # the original filename, then try another name for the same Git object.
+    aliases = [alias for alias, pin in COMMON.items() if alias != name and pin == expected]
+    for candidate in [name, *aliases]:
+        for root in roots:
+            path = root / candidate
+            if path.is_file():
+                if not path.resolve().is_relative_to(base):
+                    raise ValueError(f"Hub snapshot file resolves outside the cache: {path}")
+                return path
     # The Hub stores identical blobs separately by repository. An already-cached
     # MTP or tokenizer can be read in place; no need to copy it into a second repo.
     for path in base.glob(f"models--*/blobs/{digest}"):
@@ -213,14 +206,8 @@ def fetch_missing(files, offline, state):
         return
     if offline or os.getenv("HF_HUB_OFFLINE", "").upper() in {"1", "YES", "TRUE", "ON"}:
         raise ValueError(f"{len(missing)} required objects absent from the pinned offline cache; first: {missing[0]}")
-    if MODEL == "derisked" and DENSE_SHARD in missing:
-        # The derivative's complete content is pinned independently of the Hub
-        # branch name. Refuse any other object before preparing the parent assets.
-        download(DERISKED_REPO, "main", [DENSE_SHARD])
-        verify_cache(DENSE_SHARD, COMMON[DENSE_SHARD], state)
-        missing.remove(DENSE_SHARD)
-    if missing:
-        download(REPO, REVISION, missing)
+    repo, revision = (DERISKED_REPO, DERISKED_REVISION) if MODEL == "derisked" else (REPO, REVISION)
+    download(repo, revision, missing)
 
 
 def download(repo, revision, files):
@@ -361,14 +348,11 @@ def finish_common_links(name, existing, blob):
     expected = COMMON[name]
     if existing is not None and not existing.samefile(blob):
         verify_object(blob, name, expected, {"cache": {}})
-    if is_derisked_shard(name):
-        # A peer supplies the pinned blob. Only the Hub client knows the
-        # public commit for its snapshot. Never write it into the parent revision.
-        return
+    root = snapshot(DERISKED_REPO, DERISKED_REVISION) if is_derisked_shard(name) else snapshot()
     for alias, other in COMMON.items():
         if other != expected:
             continue
-        target = snapshot() / alias
+        target = root / alias
         if not target.parent.resolve().is_relative_to(hub_cache()):
             raise ValueError(f"Snapshot directory resolves outside the cache: {alias}")
         target.parent.mkdir(parents=True, exist_ok=True)
