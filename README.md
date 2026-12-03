@@ -2,7 +2,7 @@
 
 Serve [Inkling-2-Small-TFQ3-4bit](https://huggingface.co/aakaashj/Inkling-2-Small-TFQ3-4bit) with TensorFold on four 128 GB DGX Sparks connected as a switchless ring. The head serves an OpenAI-compatible API on port **8888**. The recipe uses four ranks, one greedy text session, thinking, the bundled DSpark MTP drafter with up to seven proposals, BF16 KV and a 1,048,576-token window shared by prompt and response. Each container has a 112 GiB memory limit with swap disabled.
 
-Earlier 1.3.7 validation on four 128 GB DGX Sparks used the official ring at MTU 1500. An offline start and a full stop and restart each reproduced the same 633 reference tokens and accepted 350 of 477 MTP proposals. A cold 8,008-token prompt took 8.58 and 8.35 seconds on those two starts. The configured context window was 1,048,576 tokens throughout.
+TensorFold 1.3.8 was tested on four 128 GB DGX Sparks using the official ring at MTU 1500. An offline start and a full stop and restart both reproduced all 633 reference tokens from 1.3.7 and accepted 350 of 477 MTP proposals. Generation reached 24.86 and 24.90 tokens/s. A cold 8,008-token prompt took 8.34 seconds on each start, compared with 8.58 and 8.35 seconds on 1.3.7. The configured context was 1,048,576 tokens. The longest prompt in this release check was 8,008 tokens.
 
 ## Requirements
 
@@ -47,4 +47,4 @@ Each rank serves 96 of the 384 experts in each of 48 layers and reads the shared
 
 ## Source and scope
 
-The candidate image applies the Inkling Small TFQ3 adapter to [TensorFold 1.3.8](https://github.com/ashhart/TensorFold/releases/tag/v1.3.8) at commit `fb00ac31e4823c7370006a51f60b2727c997a205`. The release supplies rank authentication. Docker verifies the adapter patch, Zig archive and the stock runtime's NCCL library against their pinned digests. Four-Spark inference validation of this update is pending. This recipe targets four GB10 GPUs on the manual ring and a single text session.
+The image applies the Inkling Small TFQ3 adapter to [TensorFold 1.3.8](https://github.com/ashhart/TensorFold/releases/tag/v1.3.8) at commit `fb00ac31e4823c7370006a51f60b2727c997a205`. The release supplies rank authentication. Docker verifies the adapter patch, Zig archive and the stock runtime's NCCL library against their pinned digests. This recipe targets four GB10 GPUs on the manual ring and a single text session.
