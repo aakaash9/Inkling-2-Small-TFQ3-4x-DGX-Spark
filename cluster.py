@@ -330,8 +330,16 @@ class Cluster:
 
     def prepare(self):
         self.sync_helpers()
-        ready=parallel(lambda r: subprocess.run(self.command(r,self.helper(r,"check",r)),
-                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0)
+        def cached(rank):
+            def succeeds(*args):
+                return subprocess.run(self.command(rank,self.helper(rank,*args)),
+                                      stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
+            if succeeds("check",rank):
+                return True
+            # A fresh checkout can rebuild its views entirely from cached rank
+            # slices even when no node retains the original full expert layers.
+            return succeeds("init",rank,"--offline") and succeeds("check",rank)
+        ready=parallel(cached)
         if all(ready):
             print("All four existing rank views verified",flush=True)
             return

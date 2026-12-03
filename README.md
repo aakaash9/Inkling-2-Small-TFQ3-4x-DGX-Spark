@@ -8,7 +8,7 @@ The default model was tested on TensorFold 1.3.8 using the official ring at MTU 
 
 - A configured four-node ring with the head first in the cluster order. The launcher reads the `.env` produced by NVIDIA's manual setup, including the management addresses, RoCE interfaces and ring links. The default path on the head is `~/llm/spark-vllm-docker/.env`. Pass `--ring-env /path/to/.env` to use another location. [NVIDIA manual ring setup](https://build.nvidia.com/spark/connect-multiple-sparks/advance)
 - Docker with the NVIDIA Container Toolkit and GPU access on all ranks, Docker Buildx on the head, and noninteractive SSH with trusted host keys for the configured nodes and the adjacent hops. Each Spark needs at least 100 GiB of available memory at startup. The launcher uses the existing links and performs read-only fabric checks.
-- Python 3.10 or newer and the `libxxhash0` system library on each Spark. The source rank needs the Hugging Face `hf` CLI or the `huggingface_hub` Python package if it must download weights. Workers receive missing files over the ring. A fully populated source cache supports offline setup.
+- Python 3.10 or newer and the `libxxhash0` system library on each Spark. The source rank needs the Hugging Face `hf` CLI or the `huggingface_hub` Python package if it must download weights. Workers receive missing files over the ring. A fully populated source cache supports offline setup. A fresh checkout can also start offline when every rank already has its shared files and its full layers or rank slices in the cache.
 - Run the commands below in the root of this checkout on the head. Workers use the same checkout path relative to their login home by default. Only the preparation helper has to be copied there, which the launcher handles.
 
 ## Build and start
@@ -57,9 +57,11 @@ Derisked shares the default model’s expert layers, tokenizer and MTP files. It
 | Node | Disk space for weights on a fresh installation (decimal GB) |
 |---|---:|
 | Source rank | 311.13 GB in the Hub cache, including 293.61 GB of expert weights |
-| Each other rank | 17.52 GB of shared model assets in its cache plus 73.40 GB for its expert slices |
+| Each other rank | 17.52 GB of shared assets and 73.40 GB of expert slices in its Hub cache |
 
-Each rank serves 96 of the 384 experts in each of 48 layers and reads the shared tensors locally. The launcher checks all four caches before fetching shared files. Each missing shared file is downloaded once and routed to the ranks that need it. If a worker already has the full published expert layers, the runtime reads its portion directly. Otherwise setup writes the missing rank-specific expert slices under `view/` and links the rest to the cache. Container images and build cache use additional disk space. The source rank is selected from the existing quant caches. To choose it explicitly, supply `--source-rank 0` through `--source-rank 3`. Rank 0 is the head.
+Each rank serves 96 of the 384 experts in each of 48 layers. A rank with full published layers reads its portion directly. Other ranks cache their verified slices under `$HF_HUB_CACHE/models--local--Inkling-2-Small-TFQ3-4bit-EP4/`. This recipe-managed local cache uses the source revision, slice layout and rank to identify each derived file. Both model views link to the same cached expert data. Setup migrates slices from older recipe views and preserves their inodes when the view and cache share a filesystem.
+
+The launcher checks all four caches before fetching shared files. Each missing shared file is downloaded once and routed to the ranks that need it. The source rank is selected from the existing quant caches. To choose it explicitly, supply `--source-rank 0` through `--source-rank 3`. Rank 0 is the head. Container images and build cache use additional disk space.
 
 ## Source and scope
 
