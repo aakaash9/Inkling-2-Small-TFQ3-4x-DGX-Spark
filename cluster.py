@@ -17,10 +17,11 @@ import urllib.request
 import uuid
 from functools import lru_cache
 from pathlib import Path
-from prepare import dense_sha256
+from prepare import DERISKED_REPO, PREVIOUS_DERISKED_REPO, REPO, dense_sha256
 
 ROOT = Path(__file__).resolve().parent
-MODELS = {"normal": "Inkling-2-Small-TFQ3-4bit", "derisked": "Inkling-2-Small-Derisked-TFQ-Balanced"}
+MODELS = {"normal": REPO.split("/")[1], "derisked": DERISKED_REPO.split("/")[1]}
+PREVIOUS_DERISKED_ID = PREVIOUS_DERISKED_REPO.split("/")[1]
 IMAGE = "inkling-small-tfq3:1.3.8-stock-ring"
 BASE_REV = "fb00ac31e4823c7370006a51f60b2727c997a205"
 PATCH_SHA = "79a295db21e43c01727c35d0f2a52812778a6a8482c9cc5246d19dddf0958b59"
@@ -407,7 +408,7 @@ class Cluster:
         served=cmd[cmd.index("--name")+1]
         labels=config.get("Labels") or {}
         # The original launcher served only the normal checkpoint and did not label it.
-        require(served in MODELS.values() and labels.get(OWNER+".model",MODELS["normal"])==served,
+        require(served in (*MODELS.values(),PREVIOUS_DERISKED_ID) and labels.get(OWNER+".model",MODELS["normal"])==served,
                 f"Container model label and served ID disagree: {served}")
         return served
 
@@ -481,7 +482,8 @@ class Cluster:
     def stop(self, selected=None):
         states=parallel(self.owned)
         if selected:
-            require(all(self.container_model(x)==MODELS[selected] for x in states if x and x["State"]["Running"]),
+            ids = {MODELS[selected],PREVIOUS_DERISKED_ID} if selected=="derisked" else {MODELS[selected]}
+            require(all(self.container_model(x) in ids for x in states if x and x["State"]["Running"]),
                     f"A different model is running; use ./status.sh or omit --model to stop the active model")
         for r,x in enumerate(states):
             if x and x["State"]["Running"]:

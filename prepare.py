@@ -22,8 +22,10 @@ REPO = "aakaashj/Inkling-2-Small-TFQ3-4bit"
 REVISION = "3b962683178e8b6dddcf8fb9f6876c4544c27550"
 VIEW = Path(__file__).resolve().parent / "view"
 DENSE_SHARD = "dense-source/model-00002-of-00004.safetensors"
-DERISKED_REPO = "aakaashj/Inkling-2-Small-Derisked-TFQ-Balanced"
-DERISKED_REVISION = "9f89523f058793c2108cd44b191368aa93f50e29"
+DERISKED_REPO = "aakaashj/Inkling-2-Small-Derisked-TFQ3-4bit"
+DERISKED_REVISION = "3f712d11fd95755d3a10c2f9efc765535183d8e8"
+PREVIOUS_DERISKED_REPO = "aakaashj/Inkling-2-Small-Derisked-TFQ-Balanced"
+PREVIOUS_DERISKED_REVISION = "9f89523f058793c2108cd44b191368aa93f50e29"
 DERISKED_SHA = "eb56a011c4e2ab425db9f691dccd376e9a1fe7cc73c32b07a10967c6e46d47f1"
 MODEL = "normal"
 WORLD, EXPERTS, HIDDEN, INTER = 4, 384, 4608, 2304
@@ -140,27 +142,38 @@ def blob_directory(name):
     return hub_cache() / ("models--" + repo.replace("/", "--")) / "blobs"
 
 
-def derisked_snapshot_object(name, expected, state):
-    # An older snapshot may still contain a byte-identical regular file or opaque Xet blob.
+def older_cache_object(roots, names, expected, state):
+    # Other revisions and unreferenced blobs may use opaque Xet filenames.
     base = hub_cache()
-    snapshots = snapshot(DERISKED_REPO, DERISKED_REVISION).parent
-    if not snapshots.resolve().is_relative_to(base):
-        raise ValueError(f"Hub snapshots directory resolves outside the cache: {snapshots}")
-    commits = sorted(p.name for p in snapshots.glob("*")
-                     if p.name != DERISKED_REVISION and re.fullmatch("[0-9a-f]{40}", p.name))
+    size, digest = expected
+
+    def candidates():
+        for root in roots:
+            for sibling in sorted(root.parent.glob("*")):
+                if sibling != root and re.fullmatch("[0-9a-f]{40}", sibling.name):
+                    for name in names:
+                        yield sibling / name
+        for root in roots:
+            for blob in (root.parent.parent / "blobs").glob("*"):
+                if not blob.name.startswith(".") and not blob.name.endswith(".incomplete"):
+                    yield blob
+
     seen = set()
-    cache = {"cache": {}} if state is None else state
-    for commit in commits:
-        path = (snapshots / commit / name).resolve()
+    key = digest if is_derisked_shard(names[0]) else names[0]
+    for candidate in candidates():
+        path = candidate.resolve()
         if not path.is_relative_to(base):
-            raise ValueError(f"Hub snapshot file resolves outside the cache: {path}")
-        if path not in seen and path.is_file() and path.stat().st_size == expected[0]:
-            seen.add(path)
-            try:
-                return verify_object(path, name, expected, cache)
-            except ValueError:
-                # Another cached revision can have different valid weights.
-                continue
+            raise ValueError(f"Hub cache file resolves outside the cache: {path}")
+        if path in seen or not path.is_file() or path.stat().st_size != size:
+            continue
+        seen.add(path)
+        identity = tuple(stamp(path))
+        if state is not None and state["cache"].get(key) == list(identity):
+            return path
+        if cached_digest(path, identity, len(digest)) == digest:
+            if state is not None:
+                state["cache"][key] = list(identity)
+            return path
     return None
 
 
@@ -175,11 +188,12 @@ def cached_object(name, expected, state=None):
                 return current
             if state is not None:
                 return verify_object(current, name, expected, state)
-    derivative = snapshot(DERISKED_REPO, DERISKED_REVISION)
+    derivatives = (snapshot(DERISKED_REPO, DERISKED_REVISION),
+                   snapshot(PREVIOUS_DERISKED_REPO, PREVIOUS_DERISKED_REVISION))
     if name == DENSE_SHARD:
-        roots = (derivative,) if is_derisked_shard(name) else (snapshot(),)
+        roots = derivatives if is_derisked_shard(name) else (snapshot(),)
     else:
-        roots = (snapshot(), derivative)
+        roots = (snapshot(), *derivatives)
     # The shared files are byte-identical in both pinned releases. Prefer
     # the original filename, then try another name for the same Git object.
     aliases = [alias for alias, pin in COMMON.items() if alias != name and pin == expected]
@@ -195,9 +209,7 @@ def cached_object(name, expected, state=None):
     for path in base.glob(f"models--*/blobs/{digest}"):
         if path.is_file() and path.stat().st_size == size:
             return path
-    if is_derisked_shard(name):
-        return derisked_snapshot_object(name, expected, state)
-    return None
+    return older_cache_object(roots, [name, *aliases], expected, state)
 
 
 def fetch_missing(files, offline, state):
@@ -243,8 +255,18 @@ def file_digest(path, digest):
     return digest.hexdigest()
 
 
-def object_digest(size, digest):
-    return hashlib.sha256() if len(digest) == 64 else hashlib.sha1(f"blob {size}\0".encode())
+def object_digest(size, digest_length):
+    return hashlib.sha256() if digest_length == 64 else hashlib.sha1(f"blob {size}\0".encode())
+
+
+@lru_cache(maxsize=512)
+def cached_digest(path, identity, digest_length):
+    # Same-size expert files can appear as anonymous blobs. Read each candidate
+    # only once per process, even when checking all 48 layers.
+    result = file_digest(path, object_digest(identity[2], digest_length))
+    if tuple(stamp(path)) != identity:
+        raise ValueError(f"Hub file changed during validation: {path}")
+    return result
 
 
 def verify_object(path, name, expected, state):
@@ -258,8 +280,7 @@ def verify_object(path, name, expected, state):
     if state["cache"].get(key) != fingerprint:
         if size >= 1 << 30:
             print(f"Verifying published {name} ({size / 1e9:.2f} GB)", file=sys.stderr, flush=True)
-        h = object_digest(size, digest)
-        if file_digest(path, h) != digest or stamp(path) != fingerprint:
+        if cached_digest(path.resolve(), tuple(fingerprint), len(digest)) != digest or stamp(path) != fingerprint:
             raise ValueError(f"Published file checksum mismatch or file changed during validation: {path}")
         state["cache"][key] = fingerprint
     return path
@@ -374,7 +395,7 @@ def receive_common(name, stream):
             verify_object(existing, name, COMMON[name], {"cache": {}})
         if os.path.lexists(slot):
             clear_partial(slot, blob)
-        h = object_digest(size, digest)
+        h = object_digest(size, len(digest))
         out = None
         temporary = None
         try:

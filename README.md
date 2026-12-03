@@ -1,6 +1,6 @@
 # Inkling 2 Small TFQ3 on four DGX Sparks
 
-Serve Inkling-2-Small-TFQ3-4bit (the default) or Inkling-2-Small-Derisked-TFQ-Balanced with TensorFold on four 128 GB DGX Sparks connected as a switchless ring. Both use the same image and serve one model at a time on port **8888**. The recipe uses four ranks, one greedy text session, thinking, the bundled DSpark MTP drafter with up to seven proposals, BF16 KV and a 1,048,576-token window shared by prompt and response. Each container has a 112 GiB memory limit with swap disabled.
+Serve Inkling-2-Small-TFQ3-4bit (the default) or Inkling-2-Small-Derisked-TFQ3-4bit with TensorFold on four 128 GB DGX Sparks connected as a switchless ring. Both use the same image and serve one model at a time on port **8888**. The recipe uses four ranks, one greedy text session, thinking, the bundled DSpark MTP drafter with up to seven proposals, BF16 KV and a 1,048,576-token window shared by prompt and response. Each container has a 112 GiB memory limit with swap disabled.
 
 The default model was tested on TensorFold 1.3.8 using the official ring at MTU 1500. An offline start and a full stop and restart both reproduced all 633 reference tokens from 1.3.7 and accepted 350 of 477 MTP proposals. Generation reached 24.86 and 24.90 tokens/s. A cold 8,008-token prompt took 8.34 seconds on each start, compared with 8.58 and 8.35 seconds on 1.3.7. The configured context was 1,048,576 tokens. The longest prompt in this release check was 8,008 tokens.
 
@@ -46,13 +46,13 @@ From this recipe directory on the head, stop the active model and start the one 
 ./stop.sh && ./start.sh --offline
 ```
 
-`./status.sh` reports the active model. Use the ID returned by `/v1/models` in chat requests. For Derisked this is `Inkling-2-Small-Derisked-TFQ-Balanced`. You can inspect either launch with `--plan`.
+`./status.sh` reports the active model. Use the ID returned by `/v1/models` in chat requests. For Derisked this is `Inkling-2-Small-Derisked-TFQ3-4bit`. You can inspect either launch with `--plan`.
 
 ## Model storage
 
 The default model pins [Hub revision 3b962683](https://huggingface.co/aakaashj/Inkling-2-Small-TFQ3-4bit/tree/3b962683178e8b6dddcf8fb9f6876c4544c27550). Both variants use the standard Hugging Face cache and honor `HF_HUB_CACHE` and `HF_HOME` on each node.
 
-Derisked shares the default model’s expert layers, tokenizer and MTP files. Its only distinct weight file is a 4.27 GB dense shard. Setup checks the shared cache first, downloads missing files from the selected model’s pinned revision and verifies the file hashes. Keeping both variants adds 4.27 GB of weights per Spark. [Derisked Hub revision 9f89523f](https://huggingface.co/aakaashj/Inkling-2-Small-Derisked-TFQ-Balanced/tree/9f89523f058793c2108cd44b191368aa93f50e29)
+Derisked shares the default model’s expert layers, tokenizer and MTP files. Its only distinct weight file is a 4.27 GB dense shard. Setup reuses verified files from either model in the shared cache, including files cached under the former Derisked repository name. It downloads missing files from the selected model’s pinned revision. Keeping both variants adds 4.27 GB of weights per Spark. [Derisked Hub revision 3f712d11](https://huggingface.co/aakaashj/Inkling-2-Small-Derisked-TFQ3-4bit/tree/3f712d11fd95755d3a10c2f9efc765535183d8e8)
 
 | Node | Disk space for weights on a fresh installation (decimal GB) |
 |---|---:|
