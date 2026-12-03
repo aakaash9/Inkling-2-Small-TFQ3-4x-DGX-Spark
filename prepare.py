@@ -8,6 +8,7 @@ import hashlib
 import json
 import mmap
 import os
+import re
 import stat
 import shutil
 import struct
@@ -138,14 +139,55 @@ def blob_directory(name):
     return hub_cache() / ("models--" + repo.replace("/", "--")) / "blobs"
 
 
-def cached_object(name, expected):
+def derisked_snapshot_object(name, expected, state):
+    # Hub snapshots may use regular files or global blobs with opaque Xet IDs.
+    # Downloads pinned to a commit can also omit refs/main entirely.
+    base = hub_cache()
+    repo = blob_directory(name).parent
+    ref = repo / "refs/main"
+    if not ref.resolve().is_relative_to(base):
+        raise ValueError(f"Hub revision reference resolves outside the cache: {ref}")
+    commits = []
+    try:
+        with ref.open("rb") as fp:
+            raw = fp.read(43)
+    except FileNotFoundError:
+        pass
+    else:
+        if not re.fullmatch(rb"[0-9a-f]{40}\r?\n?", raw):
+            raise ValueError(f"Invalid cached Hub revision: {ref}")
+        commits.append(raw.strip().decode("ascii"))
+    snapshots = repo / "snapshots"
+    if not snapshots.resolve().is_relative_to(base):
+        raise ValueError(f"Hub snapshots directory resolves outside the cache: {snapshots}")
+    commits.extend(sorted(p.name for p in snapshots.glob("*") if re.fullmatch("[0-9a-f]{40}", p.name)))
+    seen = set()
+    cache = {"cache": {}} if state is None else state
+    for commit in dict.fromkeys(commits):
+        path = (snapshots / commit / name).resolve()
+        if not path.is_relative_to(base):
+            raise ValueError(f"Hub snapshot file resolves outside the cache: {path}")
+        if path not in seen and path.is_file() and path.stat().st_size == expected[0]:
+            seen.add(path)
+            try:
+                return verify_object(path, name, expected, cache)
+            except ValueError:
+                # Another cached revision can have different valid weights.
+                continue
+    return None
+
+
+def cached_object(name, expected, state=None):
     base = hub_cache()
     size, digest = expected
     view_path = model_view() / name
     if view_path.is_symlink():
         current = view_path.resolve()
-        if current.is_relative_to(base) and current.name == digest and current.is_file():
-            return current
+        if current.is_relative_to(base) and current.is_file():
+            if current.name == digest:
+                return current
+            if is_derisked_shard(name) and state is not None and state["cache"].get(digest) == stamp(current):
+                return current
     pinned = snapshot() / name
     if not is_derisked_shard(name) and pinned.is_file():
         return pinned
@@ -160,11 +202,13 @@ def cached_object(name, expected):
     for path in base.glob(f"models--*/blobs/{digest}"):
         if path.is_file() and path.stat().st_size == size:
             return path
+    if is_derisked_shard(name):
+        return derisked_snapshot_object(name, expected, state)
     return None
 
 
 def fetch_missing(files, offline, state):
-    missing = [name for name, expected in files.items() if cached_object(name, expected) is None]
+    missing = [name for name, expected in files.items() if cached_object(name, expected, state) is None]
     if not missing:
         return
     if offline or os.getenv("HF_HUB_OFFLINE", "").upper() in {"1", "YES", "TRUE", "ON"}:
@@ -235,7 +279,7 @@ def verify_object(path, name, expected, state):
 
 
 def verify_cache(name, expected, state):
-    return verify_object(cached_object(name, expected), name, expected, state)
+    return verify_object(cached_object(name, expected, state), name, expected, state)
 
 
 def missing_common():
